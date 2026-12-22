@@ -1,6 +1,6 @@
 /* TrivialCast service worker — cache the app shell so it loads instantly
    (game data is generated on the fly, never cached stale). */
-const CACHE = 'trivialcast-v17.7';
+const CACHE = 'trivialcast-v17.8';
 const ASSETS = [
   './',
   './index.html',
@@ -10,6 +10,10 @@ const ASSETS = [
   './icon-192.png',
   './icon-512.png'
 ];
+/* v17.8: precache every shipped GLB game piece (keys mirror PIECE_LIB in
+   index.html) so pieces render instantly — even offline / on first launch. */
+const PIECE_KEYS = ['alien','anchor','balloon','bear','bishop','bomb','car','castle','cat','clover','comet','crown','diamond','dice-gold','dinosaur','dome','dragon','ghost','heart','king','kite','knight','lantern','lighthouse','medal','mermaid','moon','obelisk','penguin','phoenix','pinwheel','planet','pylon','pyramid','queen','robot-blue','rocket-red','rocket','rook','snowflake','star','temple','totem','tower','treasure','tree','trophy','ufo','unicorn','wizard'];
+for (const k of PIECE_KEYS) ASSETS.push('./assets/pieces/' + k + '.glb');
 
 self.addEventListener('install', e => {
   e.waitUntil(

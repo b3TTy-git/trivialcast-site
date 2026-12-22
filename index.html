@@ -4088,6 +4088,120 @@ function makePiece(sKey,color){
   return g;
 }
 
+/* v17.8: shipped GLB game-piece models (tools/t23d pipeline — Basalt Qwen4
+   writes trimesh code, executed locally, exported as GLB). The page loads
+   three.js as UMD so there is no GLTFLoader; this minimal glTF-binary parser
+   covers exactly what our files contain: named 'body'/'accent' materials,
+   POSITION(+optional NORMAL) primitives, node TRS matrices (identity in
+   practice). Any fetch/parse failure resolves null and the v17.7 primitive
+   piece simply stays on the board — the game can never break over a missing
+   model. Sizes: generated pieces normalise to ~0.95 tall; PIECE_GLB_SCALE
+   re-centres them on the classic-primitive footprint (~0.8) so tile spacing,
+   blob shadows and the hop-animation baseline (scale 1.15) stay as v17.7. */
+const PIECE_GLB_SCALE=0.85;
+const PIECE_GLB_CACHE={};                 /* key -> Promise<THREE.Group|null> template (geometry parsed once, shared by all clones) */
+function pieceGLB(key){
+  let p=PIECE_GLB_CACHE[key];
+  if(!p){
+    p=PIECE_GLB_CACHE[key]=fetch('assets/pieces/'+encodeURIComponent(key)+'.glb')
+      .then(r=>r.ok?r.arrayBuffer():null)
+      .then(b=>(b&&parseGLB(b))||null)
+      .catch(()=>null);
+  }
+  return p;
+}
+function parseGLB(buf){
+  const dv=new DataView(buf);
+  /* sw.js answers same-origin GETs cache-first and can hand back the cached
+     index.html for a .glb URL — checking the 'glTF' magic keeps that harmless */
+  if(buf.byteLength<12||dv.getUint32(0,true)!==0x46546C67)return null;
+  let off=12,json=null,bin=null;
+  while(off+8<=buf.byteLength){
+    const cl=dv.getUint32(off,true),ct=dv.getUint32(off+4,true);off+=8;
+    if(ct===0x4E4F534A)json=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,off,cl)));
+    else if(ct===0x004E4942)bin=buf.slice(off,off+cl);
+    off+=cl;
+  }
+  if(!json||!bin)return null;
+  const TYPED={5126:Float32Array,5125:Uint32Array,5123:Uint16Array,5122:Int16Array,5121:Uint8Array};
+  const NCOMP={SCALAR:1,VEC2:2,VEC3:3,VEC4:4};
+  const view=ai=>{                          /* accessor -> tight typed-array slice (always alignment-safe) */
+    const a=json.accessors[ai];if(!a||!TYPED[a.componentType])return null;
+    const bv=json.bufferViews[a.bufferView||0];if(!bv)return null;
+    const C=TYPED[a.componentType],n=a.count*(NCOMP[a.type]||1),o=(bv.byteOffset||0)+(a.byteOffset||0);
+    return new C(bin.slice(o,o+n*C.BYTES_PER_ELEMENT));
+  };
+  const root=new THREE.Group();
+  const ident=new THREE.Matrix4();
+  const addPrim=(pi,world)=>{
+    const at=pi.attributes;if(!at||at.POSITION===undefined)return;
+    const pos=view(at.POSITION);if(!pos)return;
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+    if(at.NORMAL!==undefined){const nrm=view(at.NORMAL);if(nrm)geo.setAttribute('normal',new THREE.BufferAttribute(nrm,3));}
+    if(pi.indices!==undefined){const ix=view(pi.indices);if(ix)geo.setIndex(new THREE.BufferAttribute(ix,1));}
+    if(!world.equals(ident))geo.applyMatrix4(world);   /* bake node transform */
+    geo.scale(PIECE_GLB_SCALE,PIECE_GLB_SCALE,PIECE_GLB_SCALE);
+    const matName=(json.materials[pi.material]&&json.materials[pi.material].name)||'body';
+    const mesh=new THREE.Mesh(geo,null);               /* material assigned at tint time */
+    mesh.userData.mat=matName;
+    root.add(mesh);
+  };
+  const walk=(ni,parent)=>{
+    const nd=json.nodes&&json.nodes[ni];if(!nd)return;
+    let world=parent?parent.clone():ident.clone();
+    if(nd.matrix){world.fromArray(nd.matrix);if(parent)world.premultiply(parent);}
+    else{
+      const t=nd.translation||[0,0,0],q=nd.rotation||[0,0,0,1],s=nd.scale||[1,1,1];
+      const local=new THREE.Matrix4().compose(
+        new THREE.Vector3(t[0],t[1],t[2]),
+        new THREE.Quaternion(q[0],q[1],q[2],q[3]),
+        new THREE.Vector3(s[0],s[1],s[2]));
+      if(parent)world=parent.clone().multiply(local);else world=local;
+    }
+    if(nd.mesh!==undefined){
+      const me=json.meshes[nd.mesh];
+      if(me&&me.primitives)me.primitives.forEach(pr=>addPrim(pr,world));
+    }
+    (nd.children||[]).forEach(ci=>walk(ci,world));
+  };
+  const sc=json.scenes?json.scenes[json.scene||0]:null;
+  if(sc&&sc.nodes)sc.nodes.forEach(ni=>walk(ni,null));
+  else if(json.nodes)json.nodes.forEach((nd,ni)=>{if(!nd.children||!nd.children.length)walk(ni,null);});
+  return root.children.length?root:null;
+}
+/* Clone a parsed template and recolour it for one player: body -> owner
+   colour with the same glow v17.7 pieces use, accent parts (eyes, fins,
+   saddles…) -> a darker shade of that colour so details read on the TV. */
+function tintPieceGLB(tpl,color){
+  const g=tpl.clone(true);
+  const c=new THREE.Color(color),hsl={};c.getHSL(hsl);
+  const acc=new THREE.Color().setHSL(hsl.h,hsl.s,clamp(hsl.l*0.42,0.05,0.6));
+  const mk=(col)=>new THREE.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:0.32,metalness:0.35,roughness:0.35,side:THREE.DoubleSide});
+  const bodyMat=mk(c),accMat=mk(acc);
+  g.traverse(o=>{if(o.isMesh)o.material=(o.userData.mat==='body')?bodyMat:accMat;});
+  return g;
+}
+/* Async upgrade path used by Board3D.addPlayer: the primitive piece stays as
+   the instant fallback; when the GLB arrives (usually from cache, <1ms) the
+   pawn's mesh is swapped in place — pw.mesh keeps animating because only its
+   children change. Race guard: if the player was removed/re-added or already
+   upgraded meanwhile, we simply skip. */
+function upgradePieceGLB(board,id,key,color){
+  pieceGLB(key).then(tpl=>{
+    if(!tpl)return;
+    const pw=board.pawns.get(id);
+    if(!pw||!pw.mesh||pw.mesh.userData.glb)return;
+    const g=tintPieceGLB(tpl,color);
+    g.userData.glb=true;
+    const old=pw.mesh;
+    pw.group.remove(old);
+    old.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose();}});
+    pw.group.add(g);
+    pw.mesh=g;
+  });
+}
+
 class Board3D{
   constructor(container,icons){
     this.container=container;
@@ -4261,6 +4375,9 @@ class Board3D{
       /* v17.7: real 3D game piece chosen in the lobby (fallback: classic pawn) */
       const rec=PIECE_LIB.find(p=>p.k===pieceKey);
       mesh=makePiece(rec.s,color);
+      /* v17.8: swap in the shipped GLB model when it loads (primitive stays as
+         the instant fallback; failure keeps v17.7 behaviour exactly) */
+      upgradePieceGLB(this,id,pieceKey,color);
     }else{
       const pts=[[0.001,0],[0.30,0],[0.30,0.09],[0.12,0.17],[0.10,0.30],[0.19,0.38],[0.11,0.47],[0.21,0.57],[0.09,0.66],[0.001,0.72]]
         .map(p=>new THREE.Vector2(p[0],p[1]));
@@ -4280,7 +4397,17 @@ class Board3D{
     return grp;
   }
   clearPlayers(){
-    this.pawns.forEach(p=>this.scene.remove(p.group));
+    this.pawns.forEach(p=>{
+      this.scene.remove(p.group);
+      /* v17.8: free GPU buffers of GLB-sourced pieces (template geometry is
+         shared through the cache, so a disposed buffer just re-uploads next
+         frame — safe). Primitive-only pieces keep the old behaviour. */
+      if(p.mesh&&p.mesh.userData.glb){
+        const gs=new Set();
+        p.mesh.traverse(o=>{if(o.isMesh){o.material.dispose();gs.add(o.geometry);}});
+        gs.forEach(g=>g.dispose());
+      }
+    });
     this.pawns.clear();
   }
   /* hop a pawn forward step-by-step; resolves when done */
