@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#070a16">
+<title>TrivialCast — TV</title>
+<!-- Registered Google Cast receiver entry point: the Cast SDK on the device
+     (Nvidia Shield, Chromecast) loads THIS url, which hands off to the game
+     in receiver mode. The game page loads the cast receiver framework itself. -->
+<script>location.replace('index.html?role=receiver'+(location.search||''));</script>
+<style>html,body{margin:0;height:100%;background:#070a16}</style>
+</head>
+<body></body>
+</html>
