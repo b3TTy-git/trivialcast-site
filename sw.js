@@ -1,6 +1,6 @@
 /* TrivialCast service worker — cache the app shell so it loads instantly
    (game data is generated on the fly, never cached stale). */
-const CACHE = 'trivialcast-v17.5';
+const CACHE = 'trivialcast-v17.6';
 const ASSETS = [
   './',
   './index.html',

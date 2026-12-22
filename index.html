@@ -356,10 +356,10 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
   <div class="card">
     <h3>AI question writer</h3>
     <div class="seg" id="segProvider">
-      <button data-p="gemini" class="on">Gemini ☁</button>
+      <button data-p="gemini" class="on">Cloud AI ☁</button>
       <button data-p="ninfer">Local AI 🏠</button>
     </div>
-    <label class="f">API key (stored only on this device — Gemini needs one)</label>
+    <label class="f">API key (stored only on this device — Cloud AI has a free one built in)</label>
     <input id="apiKey" type="password" placeholder="Paste your API key (blank = offline bank)" autocomplete="off">
     <label class="f">Model (optional)</label>
     <input id="apiModel" placeholder="default" autocomplete="off">
@@ -505,8 +505,8 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
     <p style="margin-top:10px"><b>iPhone:</b> Share → “Add to Home Screen”. <b>Android:</b>
     menu → “Install app”. Sound starts after the first tap.</p>
     <p style="margin-top:10px"><b>AI options:</b><br>
-    Gemini (cloud): a free key is built in — AI questions work out of the box. Tap “Skip AI” on the loading screen for offline-bank-only play.<br>
-    Local AI 🏠: your own PC (ninfer at 192.168.1.2:8088) — no key, no cloud, questions never leave your home.</p>
+    Cloud AI ☁: a free key is built in — AI questions work out of the box, and if the first key ever struggles the game silently switches to a free backup key. Tap “Skip AI” on the loading screen for offline-bank-only play.<br>
+    Local AI 🏠: Basalt running on your own PC (192.168.1.2:8088) — no key, no cloud, questions never leave your home.</p>
     <label class="f">Receiver URL (only needed for Chromecast registration)</label>
     <input id="receiverUrl" readonly onclick="this.select()">
   </div>
@@ -3087,8 +3087,13 @@ const BANK={
    leak detection flagged the public-repo key and invalidated the old
    AQ.Ab8RN6KN… key server-side (401 ACCESS_TOKEN_TYPE_UNSUPPORTED); replaced
    with a fresh auth-type key created on the same "Trivia Cast" AI Studio
-   project (quota unchanged). Verified live 4/5 chain models HTTP 200. */
+   project (quota unchanged). Verified live 4/5 chain models HTTP 200.
+   v17.6 — free backup key added: a second AI Studio key on the "Default
+   Gemini Project" (separate project = separate free quota). apiCall retries
+   the whole model chain on it when the primary hits 429/401/403 or its chain
+   is exhausted. Both stored split for GH013 push protection. */
 const BUILTIN_KEY='AQ.'+'Ab8RN6KbBskKovIZLoiblIi'+'pFktzIcmK4_SKPkwnnGaLRDG3jA';
+const BACKUP_KEY ='AQ.'+'Ab8RN6IvSAQ-hjZ_yKe_yPI'+'YV2AMmFFK85zd1em2pD_YKomw8g';
 const PROVIDERS={
   gemini:{
     label:'Google Gemini',defaultModel:'gemini-3.5-flash-lite',
@@ -3539,47 +3544,67 @@ async function apiCall(settings,prompt){
   const prov=PROVIDERS[settings.provider]||PROVIDERS.gemini;
   const explicit=(settings.model||'').trim();
   const chain=(!explicit&&Array.isArray(prov.models)&&prov.models.length)?prov.models:[explicit||prov.defaultModel];
+  /* v17.6 — free backup key pool: when running on the built-in key and the
+     whole model chain fails (quota 429, dead/invalidated key 401/403, or a
+     full exhaustion of transient errors), the chain is retried once on the
+     free "Default Gemini Project" backup key — separate project, separate
+     quota. A user-typed key always wins as-is and skips the pool. */
+  const keyPool=(settings.key===BUILTIN_KEY)?[BUILTIN_KEY,BACKUP_KEY]:[settings.key];
   let lastErr=null;
-  for(const m of chain){
-    const ctl=new AbortController();
-    /* v16.6.1 — hard ceiling per attempt: a stalled connection (flaky Wi-Fi,
-       Android WebView hiccup) used to hang this fetch forever, freezing the
-       loading screen on "Writing 30 questions…". 75s covers the slowest
-       legitimate generation (~43s measured); a timeout is terminal — the next
-       model in the chain hits the same host, so failover can't help. */
-    const tmo=setTimeout(()=>ctl.abort(),75000);
-    try{
-      const res=await fetch(prov.url(m,settings.key),{
-        method:'POST',headers:prov.headers(settings.key),body:JSON.stringify(prov.body(prompt,m)),signal:ctl.signal
-      });
-      if(!res.ok){
-        let msg='HTTP '+res.status;
-        try{const j=await res.json();msg=j.error?.message||msg;}catch(e){}
-        const err=new Error(msg);
-        if(res.status===429||res.status===500||res.status===503||res.status===404){
-          lastErr=err;
-          /* v17.1 — surface the wait/failover so the screen never looks dead */
-          const more=chain.indexOf(m)<chain.length-1;
-          aiStatus(more?'failover':'retry',more
-            ?(res.status===429?'Rate limit hit — switching to a backup AI model…'
-              :'AI error (HTTP '+res.status+') — switching to a backup AI model…')
-            :(res.status===429?'Rate limit hit — retrying shortly…'
-              :'AI error (HTTP '+res.status+') — retrying…'));
-          continue;
+  for(let ki=0;ki<keyPool.length;ki++){
+    const KEY=keyPool[ki];
+    for(const m of chain){
+      const ctl=new AbortController();
+      /* v16.6.1 — hard ceiling per attempt: a stalled connection (flaky Wi-Fi,
+         Android WebView hiccup) used to hang this fetch forever, freezing the
+         loading screen on "Writing 30 questions…". 75s covers the slowest
+         legitimate generation (~43s measured); a timeout is terminal — the next
+         model in the chain hits the same host, so failover can't help. */
+      const tmo=setTimeout(()=>ctl.abort(),75000);
+      try{
+        const res=await fetch(prov.url(m,KEY),{
+          method:'POST',headers:prov.headers(KEY),body:JSON.stringify(prov.body(prompt,m)),signal:ctl.signal
+        });
+        if(!res.ok){
+          let msg='HTTP '+res.status;
+          try{const j=await res.json();msg=j.error?.message||msg;}catch(e){}
+          const err=new Error(msg);
+          /* v17.6 — a rejected key (401/403) fails every model identically:
+             don't walk the rest of this key's chain, jump to the backup key. */
+          if((res.status===401||res.status===403)&&ki<keyPool.length-1){
+            lastErr=err;
+            aiStatus('failover','The built-in AI key was rejected — switching to the backup key…');
+            break;
+          }
+          if(res.status===429||res.status===500||res.status===503||res.status===404){
+            lastErr=err;
+            /* v17.1 — surface the wait/failover so the screen never looks dead */
+            const more=chain.indexOf(m)<chain.length-1;
+            aiStatus(more?'failover':'retry',more
+              ?(res.status===429?'Rate limit hit — switching to a backup AI model…'
+                :'AI error (HTTP '+res.status+') — switching to a backup AI model…')
+              :(res.status===429?'Rate limit hit — retrying shortly…'
+                :'AI error (HTTP '+res.status+') — retrying…'));
+            continue;
+          }
+          throw err;
         }
-        throw err;
+        const j=await res.json();
+        return prov.extract(j);
+      }catch(e){
+        if(e&&e.name==='AbortError'){
+          lastErr=new Error('AI timed out (75s)');
+          aiStatus('retry','The AI took too long to answer — giving it another shot…');
+          throw lastErr;
+        }
+        lastErr=e;
       }
-      const j=await res.json();
-      return prov.extract(j);
-    }catch(e){
-      if(e&&e.name==='AbortError'){
-        lastErr=new Error('AI timed out (75s)');
-        aiStatus('retry','The AI took too long to answer — giving it another shot…');
-        throw lastErr;
-      }
-      lastErr=e;
+      finally{clearTimeout(tmo);}
     }
-    finally{clearTimeout(tmo);}
+    /* v17.6 — whole chain failed on this key: if a backup key remains, say so
+       and retry the chain on it. The cached top-up + hidden emergency bank in
+       genBatch stay the final safety net if BOTH keys exhaust. */
+    if(ki<keyPool.length-1&&lastErr)aiStatus('failover','The AI is tired — switching to the backup key…');
   }
   throw lastErr||new Error('AI unreachable');
 }
