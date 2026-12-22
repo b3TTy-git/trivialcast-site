@@ -63,6 +63,19 @@ label.f{display:block;font-size:13px;color:var(--dim);margin:12px 0 6px}
 .prow{display:flex;align-items:center;gap:10px;margin-bottom:10px}
 .prow .dot{width:26px;height:26px;border-radius:50%;flex:0 0 auto;box-shadow:0 0 12px currentColor}
 .prow input{flex:1}
+/* v17.7: game-piece chip on each lobby row + the picker sheet's cards */
+.piecebtn{flex:0 0 auto;width:46px;height:44px;border-radius:12px;background:var(--bg2);border:1px solid #2c3563;
+  font-size:21px;display:flex;align-items:center;justify-content:center;padding:0}
+.piecebtn.set{border-color:var(--gold);box-shadow:0 0 10px rgba(255,209,102,.4)}
+.dlgPieces{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px}
+.pieceCard{background:var(--bg2);border:1px solid #2c3563;border-radius:14px;padding:10px 4px;text-align:center;color:var(--ink)}
+.pieceCard .pe{font-size:34px;line-height:1.15;display:block}
+.pieceCard .pn{font-size:11px;color:var(--dim);margin-top:6px;display:block;line-height:1.25;min-height:2em}
+.pieceCard.on{border-color:var(--gold);background:rgba(255,209,102,.12);box-shadow:0 0 12px rgba(255,209,102,.3)}
+.pieceCard.on .pn{color:var(--gold)}
+.pickfoot{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:16px}
+.guestpick{margin-top:12px;padding:10px 12px;border-radius:14px;background:var(--bg2);border:1px dashed #3a4480;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13.5px;color:var(--dim)}
 
 /* ---------- loading ---------- */
 #loadWrap{width:100%;max-width:480px;margin-top:10vh;text-align:center}
@@ -84,10 +97,10 @@ label.f{display:block;font-size:13px;color:var(--dim);margin:12px 0 6px}
 #board3d{position:fixed;inset:0;z-index:0}
 #board3d canvas{position:absolute;inset:0}
 #screen-controller::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
-  background:linear-gradient(180deg,rgba(7,10,22,.15) 0%,rgba(7,10,22,.05) 30%,rgba(7,10,22,.66) 78%)}
+  background:linear-gradient(180deg,rgba(7,10,22,.10) 0%,rgba(7,10,22,.02) 34%,rgba(7,10,22,.14) 62%,rgba(7,10,22,.74) 88%,#0b0e1a 100%)}
 #ctl{position:relative;z-index:1;max-width:560px;width:100%;margin:0 auto;padding:12px 14px calc(150px + env(safe-area-inset-bottom))}
 .topbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 2px}
-.topbar .title{font-weight:900;font-size:18px;letter-spacing:.5px}
+.topbar .title{font-weight:900;font-size:18px;letter-spacing:.5px;text-shadow:0 2px 10px rgba(0,0,0,.85),0 0 3px rgba(0,0,0,.9)}
 .iconbtn{width:42px;height:42px;border-radius:12px;background:var(--card);border:1px solid #2c3563;
   display:flex;align-items:center;justify-content:center;font-size:19px}
 .iconbtn.on{border-color:var(--accent2);box-shadow:0 0 14px rgba(0,210,255,.35);color:var(--accent2)}
@@ -124,7 +137,7 @@ label.f{display:block;font-size:13px;color:var(--dim);margin:12px 0 6px}
 .sb.cur b{color:var(--gold)}
 .sb .slicebar{display:inline-flex;gap:3px;margin-left:5px;vertical-align:middle}
 .sb .pie{width:23px;height:23px}
-.waitmsg{text-align:center;color:var(--ink);margin-top:24px;font-size:17px;line-height:1.6}
+.waitmsg{text-align:center;color:var(--ink);margin-top:24px;font-size:17px;line-height:1.6;text-shadow:0 2px 8px rgba(0,0,0,.8),0 0 3px rgba(0,0,0,.9)}
 /* pick-a-category spots (v16.5): six coloured tiles, one per category in play */
 .pickgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
 .pickspot{border-radius:16px;padding:13px 10px;font-size:13.5px;font-weight:900;letter-spacing:1px;text-align:center;min-height:68px;border:2px solid rgba(255,255,255,.3);color:#fff;cursor:pointer;font-family:var(--font);text-shadow:0 1px 3px rgba(0,0,0,.55)}
@@ -320,6 +333,7 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
         <button class="btn ghost" id="btnJoinRoom">📲 Join</button>
       </div>
       <div class="roleHint" id="roomHint">Host creates the room, everyone else joins with the 4-letter code. One phone per player.</div>
+      <div class="guestpick hidden" id="guestPick"><span>🎭 Your game piece</span><button class="piecebtn" id="guestPieceBtn" title="Choose game piece">🎲</button></div>
     </div>
   </div>
 
@@ -476,6 +490,16 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
 
 <div id="toast"></div>
 
+<dialog id="dlgPick">
+  <h3>Choose your game piece</h3>
+  <div class="help" style="margin:0 0 12px">Five pieces drawn from today's catalogue — tap one to lock it in. It becomes the real 3D piece that moves for you on the board.</div>
+  <div class="dlgPieces" id="pickGrid"></div>
+  <div class="pickfoot">
+    <button class="btn ghost" id="pickMore">🎲 Different pieces</button>
+    <button class="btn gold" id="pickDone">Done</button>
+  </div>
+</dialog>
+
 <dialog id="dlgSettings">
   <button class="x" id="dlgClose">✕</button>
   <h3>Settings &amp; How to Cast</h3>
@@ -625,10 +649,25 @@ const Audio_=(()=>{
       musicBus.gain.cancelScheduledValues(c.currentTime);
       musicBus.gain.setValueAtTime(1,c.currentTime);
       let h=0;for(const ch of seedText)h=(h*31+ch.charCodeAt(0))>>>0;
-      const scales=[[0,2,4,7,9],[0,3,5,7,10],[0,2,4,5,7,9],[0,3,5,6,7,10],[0,2,3,7,8,10]];
+      /* v17.7 — per-category mood: the seed starts with the category name
+         ("cat¶question"), so resolve its thematic group via majorOf and pull a
+         matching scale pool / tempo range / pad & pluck timbre. THE FINALS
+         gets its own dramatic set. Every question still gets its own tune —
+         the seeded picks below vary within the category's profile. */
+      const catName=String(seedText||'').split('¶')[0];
+      const FINAL=/final/i.test(catName);
+      const mj=(!FINAL&&typeof majorOf==='function')?majorOf(catName):null;
+      const GI={ /* group index → timbre profile (pad chord + arp pluck waves) */
+        0:['sine','triangle'],1:['triangle','sine'],2:['sawtooth','square'],3:['square','triangle'],
+        4:['triangle','square'],5:['sawtooth','sine'],6:['sine','sine'],7:['triangle','triangle'],
+        8:['sawtooth','square'],9:['square','sine']};
+      const gp=(!FINAL&&mj&&GI[mj.g])?GI[mj.g]:['sawtooth','triangle'];
+      const padWave=gp[0],pluckWave=gp[1];
+      const scales=FINAL?[[0,2,3,7,8],[0,1,5,7,8]]:[[0,2,4,7,9],[0,3,5,7,10],[0,2,4,5,7,9],[0,3,5,6,7,10],[0,2,3,7,8,10]];
       const roots=[110,123.47,130.81,146.83,164.81];
       const sc=scales[h%scales.length],root=roots[(h>>>3)%roots.length];
-      const tempo=92+((h>>>5)%36),beat=60/tempo;
+      const tLo=FINAL?116:84,tHi=FINAL?152:128;   /* per-mood tempo range */
+      const tempo=tLo+((h>>>5)%Math.max(1,tHi-tLo)),beat=60/tempo;
       /* seeded 4-bar chord progression, in scale degrees (I–vi–IV–V etc.) */
       const PROGS=[[0,5,3,4],[0,3,4,3],[0,4,5,3],[0,5,4,3]];
       const prog=PROGS[(h>>>7)%PROGS.length];
@@ -648,8 +687,8 @@ const Audio_=(()=>{
           if(inBar===0){ /* pad chord: two detuned saws per note through a lowpass */
             [0,2,4].forEach(dd=>{const f=noteOf(deg+dd);
               [-7,7].forEach(det=>{const o=ctx.createOscillator(),g=ctx.createGain(),fl=ctx.createBiquadFilter();
-                o.type='sawtooth';o.frequency.value=f;o.detune.value=det;
-                fl.type='lowpass';fl.frequency.value=850;
+                o.type=padWave;o.frequency.value=f;o.detune.value=det;
+                fl.type='lowpass';fl.frequency.value=padWave==='sawtooth'?850:1600;
                 g.gain.setValueAtTime(0.0001,next);g.gain.linearRampToValueAtTime(0.026,next+0.25);
                 g.gain.setValueAtTime(0.026,next+beat*6);g.gain.linearRampToValueAtTime(0.0001,next+beat*8);
                 o.connect(fl);fl.connect(g);g.connect(musicBus);o.start(next);o.stop(next+beat*8+0.1);musicNodes.push(o);});});
@@ -665,7 +704,7 @@ const Audio_=(()=>{
           if(inBar%2===1){ /* offbeat arp plucks cycling the chord, octave up */
             const seq=[0,2,4,2+sc.length]; /* chord tones then octave root for lift */
             const f=noteOf(deg+seq[(step>>1)%seq.length]+7);
-            const o=ctx.createOscillator(),g=ctx.createGain();o.type='triangle';o.frequency.value=f;
+            const o=ctx.createOscillator(),g=ctx.createGain();o.type=pluckWave;o.frequency.value=f;
             g.gain.setValueAtTime(0.0001,next);g.gain.exponentialRampToValueAtTime(0.075,next+0.015);
             g.gain.exponentialRampToValueAtTime(0.0001,next+beat*1.2);
             o.connect(g);g.connect(musicBus);o.start(next);o.stop(next+beat*1.5);
@@ -3875,6 +3914,81 @@ function ringTileYaw(i){
 const CAT_COLORS=['#ff6b81','#ffa502','#2ed573','#00d2ff','#a29bfe','#fd79a8','#7bed9f','#70a1ff'];
 const PLAYER_COLORS=['#ff4757','#2ed573','#1e90ff','#ffa502'];
 
+/* ---- v17.7: collectable 3D game pieces -----------------------------------
+   50 named pieces built from THREE primitives (shapes reuse ~24 builders).
+   Each day a deterministic seeded shuffle turns the library into today's
+   catalogue; every phone derives the identical list on its own, so no
+   protocol is needed to keep them in sync. Players pick one of five offered
+   pieces; unclaimed seats fall back to deterministic leftovers. */
+const PIECE_LIB=[
+ {k:'rocket',n:'Rocket Ship',s:'rocket'},{k:'cat',n:'Cat Statue',s:'cat'},
+ {k:'car',n:'Red Sports Car',s:'car'},{k:'dome',n:'Blue Dome',s:'dome'},
+ {k:'pyramid',n:'Gold Pyramid',s:'pyramid'},{k:'trophy',n:'Golden Trophy',s:'cup'},
+ {k:'star',n:'Silver Star',s:'star'},{k:'diamond',n:'Blue Diamond',s:'gem'},
+ {k:'crown',n:'Royal Crown',s:'crown'},{k:'tower',n:'White Tower',s:'tower'},
+ {k:'tree',n:'Green Tree',s:'pine'},{k:'rocket-red',n:'Red Rocket',s:'rocket'},
+ {k:'penguin',n:'Penguin',s:'robot'},{k:'bear',n:'Teddy Bear',s:'robot'},
+ {k:'dragon',n:'Green Dragon',s:'dragon'},{k:'wizard',n:'Purple Wizard',s:'wizard'},
+ {k:'anchor',n:'Ship Anchor',s:'anchor'},{k:'bomb',n:'Round Bomb',s:'bomb'},
+ {k:'treasure',n:'Treasure Chest',s:'chest'},{k:'ghost',n:'Friendly Ghost',s:'ghost'},
+ {k:'moon',n:'Silver Moon',s:'sphere'},{k:'comet',n:'Comet',s:'comet'},
+ {k:'planet',n:'Ringed Planet',s:'planet'},{k:'ufo',n:'Green UFO',s:'ufo'},
+ {k:'alien',n:'Grey Alien',s:'robot'},{k:'robot-blue',n:'Blue Robot',s:'robot'},
+ {k:'dinosaur',n:'Dinosaur',s:'dragon'},{k:'phoenix',n:'Fire Phoenix',s:'dragon'},
+ {k:'unicorn',n:'Unicorn',s:'cat'},{k:'mermaid',n:'Mermaid',s:'wizard'},
+ {k:'knight',n:'Silver Knight',s:'pawn'},{k:'king',n:'Gold King',s:'pawn'},
+ {k:'queen',n:'Ruby Queen',s:'pawn'},{k:'bishop',n:'White Bishop',s:'pawn'},
+ {k:'rook',n:'Black Rook',s:'tower'},{k:'castle',n:'Grey Castle',s:'castle'},
+ {k:'lighthouse',n:'Lighthouse',s:'tower'},{k:'temple',n:'Golden Temple',s:'castle'},
+ {k:'pylon',n:'Purple Pylon',s:'spike'},{k:'obelisk',n:'Black Obelisk',s:'obelisk'},
+ {k:'totem',n:'Wooden Totem',s:'tower'},{k:'lantern',n:'Lantern',s:'bulb'},
+ {k:'balloon',n:'Party Balloon',s:'balloon'},{k:'kite',n:'Sky Kite',s:'kite'},
+ {k:'pinwheel',n:'Pinwheel',s:'pinwheel'},{k:'snowflake',n:'Snow Crystal',s:'spike'},
+ {k:'heart',n:'Pink Heart',s:'heart'},{k:'clover',n:'Lucky Clover',s:'sphere'},
+ {k:'dice-gold',n:'Golden Die',s:'cube'},{k:'medal',n:'Champion Medal',s:'medal'}];
+/* emoji stand-ins for the picker UI only (large glyph + name per card); the
+   board itself always shows the real 3D piece built by makePiece() */
+const PIECE_EMOJI={rocket:'🚀',cat:'🐈',car:'🏎️',dome:'🔮',pyramid:'🔺',trophy:'🏆',star:'⭐',diamond:'💎',crown:'👑',tower:'🗼',tree:'🌲','rocket-red':'🛫',penguin:'🐧',bear:'🧸',dragon:'🐉',wizard:'🧙',anchor:'⚓',bomb:'💣',treasure:'💰',ghost:'👻',moon:'🌙',comet:'☄️',planet:'🪐',ufo:'🛸',alien:'👽','robot-blue':'🤖',dinosaur:'🦖',phoenix:'🔥',unicorn:'🦄',mermaid:'🧜',knight:'⚔️',king:'♚',queen:'♛',bishop:'♝',rook:'♜',castle:'🏰',lighthouse:'🔦',temple:'🛕',pylon:'⚡',obelisk:'🗿',totem:'🪵',lantern:'🏮',balloon:'🎈',kite:'🪁',pinwheel:'🌀',snowflake:'❄️',heart:'❤️',clover:'🍀','dice-gold':'🎲',medal:'🏅'};
+function pieceEmoji(k){const e=PIECE_LIB.find(p=>p.k===k);return(e&&PIECE_EMOJI[e.k])||'🎲';}
+const _pieceCache={};   /* day → catalog order (memoised; pure function anyway) */
+let _pieceSalt=0;       /* bumped by "show different pieces" to re-roll offers */
+function pieceCatalog(){
+  const d=new Date(),key=d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
+  if(_pieceCache[key])return _pieceCache[key];
+  let h=5381;
+  for(let i=0;i<key.length;i++)h=((h<<5)+h+key.charCodeAt(i))|0;   /* djb2 */
+  const idx=[...PIECE_LIB.keys()];
+  for(let i=idx.length-1;i>0;i--){            /* seeded Fisher–Yates */
+    h=(h*1103515245+12345)|0;
+    const j=Math.abs(h)%(i+1);
+    const t=idx[i];idx[i]=idx[j];idx[j]=t;
+  }
+  return _pieceCache[key]=idx.map(i=>PIECE_LIB[i]);
+}
+/* three deterministic, mutually distinct pieces from the leftover catalogue */
+function fallbackPieces(taken){
+  const left=pieceCatalog().filter(p=>taken.indexOf(p.k)<0);
+  const out=[];let h=7;
+  for(const s of taken)for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;
+  for(let t=0;t<Math.min(3,left.length);t++){
+    h=(h*1103515245+12345)|0;
+    const j=t+Math.abs(h)%(left.length-t);
+    out.push(left[j]);const x=left[t];left[t]=left[j];left[j]=x;
+  }
+  return out.map(p=>p.k);
+}
+/* the five piece keys offered to a seat: its own last pick, then fresh
+   leftovers from today's catalogue (seeded by seat so it is stable) */
+function offerPieces(seat,lastPick){
+  const out=[];
+  if(lastPick&&PIECE_LIB.some(p=>p.k===lastPick))out.push(lastPick);
+  const ordered=[...pieceCatalog()];
+  let hh=(((seat+1)*97)+(new Date().getDate()*13)+_pieceSalt*31)|0;
+  for(let i=ordered.length-1;i>0;i--){hh=(hh*1103515245+12345)|0;const j=Math.abs(hh)%(i+1);const t=ordered[i];ordered[i]=ordered[j];ordered[j]=t;}
+  for(const p of ordered){if(out.length>=5)break;if(out.indexOf(p.k)<0)out.push(p.k);}
+  return out;
+}
+
 function loadScriptTimed(src,ms){return new Promise((res,rej)=>{
   const s=document.createElement('script');let done=false;
   const t=setTimeout(()=>{if(done)return;done=true;try{s.remove();}catch(e){}rej(new Error('timeout'));},ms);
@@ -3897,6 +4011,81 @@ function loadThree(){
     };
     next();
   });
+}
+
+/* Build one game-piece mesh from a PIECE_LIB shape recipe. Primitives only,
+   parts share the player colour with a light glow so pieces stay readable at
+   board scale on the TV. Overall footprint matches the classic pawn (~0.8). */
+function makePiece(sKey,color){
+  const g=new THREE.Group();
+  const mat=new THREE.MeshStandardMaterial({color:color,emissive:color,emissiveIntensity:0.32,metalness:0.35,roughness:0.35});
+  const add=(geo,x,y,z,rx,ry,rz,sx,sy,sz)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x||0,y||0,z||0);if(rx||ry||rz)m.rotation.set(rx||0,ry||0,rz||0);m.scale.set(sx===undefined?1:sx,sy===undefined?(sx===undefined?1:sx):sy,sz===undefined?(sx===undefined?1:sx):sz);g.add(m);return m;};
+  const PI=Math.PI,C=(...a)=>new THREE.CylinderGeometry(...a),K=(...a)=>new THREE.ConeGeometry(...a),S=(...a)=>new THREE.SphereGeometry(...a),T=(...a)=>new THREE.TorusGeometry(...a),B=(...a)=>new THREE.BoxGeometry(...a),O=(...a)=>new THREE.OctahedronGeometry(...a);
+  switch(sKey){
+    case 'rocket':add(C(0.15,0.19,0.48,18),0,0.36,0);add(K(0.15,0.28,18),0,0.74,0);
+      for(let i=0;i<3;i++){const a=i*2*PI/3;add(B(0.04,0.2,0.14),Math.sin(a)*0.19,0.15,Math.cos(a)*0.19,0,a,0);}break;
+    case 'cat':add(S(0.22,18,14),0,0.26,0,0,0,0,1,0.85,0.9);add(S(0.16,16,12),0,0.55,0);
+      add(K(0.07,0.15,10),-0.09,0.71,0);add(K(0.07,0.15,10),0.09,0.71,0);break;
+    case 'car':add(B(0.56,0.13,0.26),0,0.17,0);add(B(0.26,0.12,0.22),-0.04,0.3,0);
+      [[-0.18,-0.14],[-0.18,0.14],[0.18,-0.14],[0.18,0.14]].forEach(w=>add(C(0.07,0.07,0.05,12),w[0],0.07,w[1],PI/2,0,0));break;
+    case 'dome':add(C(0.26,0.3,0.1,20),0,0.05,0);add(S(0.26,20,14,0,2*PI,0,PI/2),0,0.1,0);break;
+    case 'pyramid':add(K(0.38,0.62,4),0,0.31,0,0,PI/4,0);break;
+    case 'cup':add(C(0.18,0.22,0.07,18),0,0.035,0);add(C(0.045,0.06,0.18,12),0,0.16,0);
+      add(C(0.24,0.11,0.26,18),0,0.38,0);add(T(0.09,0.025,8,16),-0.27,0.4,0);add(T(0.09,0.025,8,16),0.27,0.4,0);break;
+    case 'star':add(O(0.22),0,0.48,0,0,0,0,1,1.7,1);add(O(0.18),0,0.48,0,0,PI/4,0,1.6,0.5,1.6);break;
+    case 'gem':add(C(0.16,0.2,0.07,14),0,0.035,0);add(O(0.27),0,0.45,0,0,0,0,1,1.35,1);break;
+    case 'crown':add(C(0.26,0.28,0.13,18),0,0.2,0);
+      for(let i=0;i<5;i++){const a=i*2*PI/5;add(K(0.06,0.19,8),Math.sin(a)*0.23,0.36,Math.cos(a)*0.23);}break;
+    case 'tower':add(C(0.17,0.23,0.62,16),0,0.31,0);add(T(0.2,0.03,8,18),0,0.5,0,PI/2,0,0);add(K(0.22,0.24,16),0,0.72,0);break;
+    case 'pine':add(C(0.05,0.06,0.16,10),0,0.08,0);add(K(0.27,0.26,12),0,0.28,0);add(K(0.21,0.24,12),0,0.46,0);add(K(0.14,0.22,12),0,0.63,0);break;
+    case 'robot':add(B(0.3,0.3,0.2),0,0.3,0);add(B(0.22,0.18,0.18),0,0.56,0);
+      add(C(0.015,0.015,0.12,6),0,0.71,0);add(S(0.035,8,8),0,0.79,0);
+      add(B(0.07,0.24,0.07),-0.21,0.32,0);add(B(0.07,0.24,0.07),0.21,0.32,0);break;
+    case 'dragon':add(S(0.22,16,12),0,0.28,-0.04,0,0,0,1,0.9,1.25);add(S(0.13,14,12),0,0.5,0.16);
+      add(K(0.05,0.12,8),-0.06,0.62,0.14,-0.4,0,0);add(K(0.05,0.12,8),0.06,0.62,0.14,-0.4,0,0);
+      add(K(0.17,0.3,3),-0.22,0.46,-0.08,0,0,-1.9,1,1,0.3);add(K(0.17,0.3,3),0.22,0.46,-0.08,0,0,1.9,1,1,0.3);break;
+    case 'wizard':add(K(0.25,0.52,14),0,0.26,0);add(S(0.13,14,12),0,0.58,0);
+      add(C(0.2,0.2,0.02,14),0,0.66,0);add(K(0.16,0.3,14),0,0.81,0);break;
+    case 'anchor':add(C(0.045,0.045,0.52,10),0,0.44,0);add(C(0.035,0.035,0.3,8),0,0.6,0,0,0,PI/2);
+      add(T(0.07,0.02,8,16),0,0.76,0);add(T(0.24,0.035,10,20,PI),0,0.16,0,0,0,PI);break;
+    case 'bomb':add(S(0.28,18,14),0,0.32,0);add(C(0.05,0.06,0.1,10),0,0.62,0);
+      add(T(0.05,0.015,6,12),0,0.7,0,0.5,0,0);break;
+    case 'chest':add(B(0.44,0.24,0.3),0,0.14,0);add(C(0.15,0.15,0.44,14,1,false,0,PI),0,0.26,0,0,0,PI/2);
+      add(B(0.08,0.1,0.04),0,0.2,0.16);break;
+    case 'ghost':add(S(0.24,18,14),0,0.52,0);add(C(0.24,0.3,0.42,18),0,0.24,0);
+      add(S(0.05,8,8),-0.09,0.56,0.2);add(S(0.05,8,8),0.09,0.56,0.2);break;
+    case 'sphere':add(C(0.14,0.18,0.1,14),0,0.05,0);add(S(0.26,18,14),0,0.42,0);break;
+    case 'comet':add(S(0.16,16,12),0,0.62,0);add(K(0.13,0.5,12),0,0.3,0,PI,0,0);
+      add(S(0.05,8,8),0.14,0.42,0.06);add(S(0.04,8,8),-0.12,0.3,-0.08);break;
+    case 'planet':add(S(0.22,18,14),0,0.45,0);add(T(0.34,0.035,10,26),0,0.45,0,1.25,0,0.3);
+      add(C(0.1,0.14,0.12,12),0,0.06,0);break;
+    case 'ufo':add(S(0.3,18,10,0,2*PI,0,PI/2),0,0.4,0,0,0,0,1,0.45,1);
+      add(S(0.13,14,10,0,2*PI,0,PI/2),0,0.52,0,0,0,0,1,0.8,1);add(T(0.36,0.03,8,22),0,0.4,0,PI/2,0,0);break;
+    case 'pawn':add(C(0.2,0.24,0.08,16),0,0.04,0);add(C(0.09,0.16,0.34,12),0,0.25,0);
+      add(S(0.15,14,12),0,0.52,0);add(S(0.05,8,8),0,0.68,0);break;
+    case 'castle':add(C(0.24,0.28,0.4,12),0,0.2,0);
+      for(let i=0;i<4;i++){const a=i*PI/2+PI/4;add(C(0.07,0.08,0.24,8),Math.sin(a)*0.22,0.5,Math.cos(a)*0.22);}
+      add(K(0.16,0.2,10),0,0.62,0);break;
+    case 'spike':add(C(0.18,0.22,0.08,12),0,0.04,0);add(K(0.17,0.66,6),0,0.42,0);
+      add(K(0.09,0.3,6),0.14,0.24,0.1,0,0,-0.5);break;
+    case 'obelisk':add(B(0.3,0.1,0.3),0,0.05,0);add(C(0.09,0.14,0.56,4),0,0.38,0,0,PI/4,0);
+      add(K(0.1,0.16,4),0,0.74,0,0,PI/4,0);break;
+    case 'bulb':add(C(0.09,0.11,0.12,12),0,0.06,0);add(S(0.2,16,12),0,0.34,0);
+      add(C(0.05,0.05,0.08,8),0,0.56,0);break;
+    case 'balloon':add(S(0.22,18,14),0,0.56,0,0,0,0,1,1.15,1);add(K(0.05,0.09,8),0,0.3,0,PI,0,0);
+      add(C(0.012,0.012,0.26,6),0,0.14,0);break;
+    case 'kite':add(B(0.3,0.3,0.02),0,0.55,0,0,0,PI/4);add(C(0.012,0.012,0.42,6),0,0.2,0);
+      add(S(0.035,8,8),0.05,0.12,0);add(S(0.035,8,8),-0.04,0.02,0);break;
+    case 'pinwheel':add(C(0.015,0.015,0.5,6),0,0.25,0);
+      for(let i=0;i<4;i++){const a=i*PI/2;add(B(0.16,0.1,0.015),Math.sin(a)*0.11,0.52+Math.cos(a)*0.11,0.02,0.3,a,0.6);}break;
+    case 'heart':add(S(0.17,14,12),-0.1,0.55,0);add(S(0.17,14,12),0.1,0.55,0);
+      add(K(0.24,0.34,4),0,0.32,0,PI,PI/4,0);break;
+    case 'cube':add(B(0.4,0.4,0.4),0,0.24,0,0,PI/5,0);break;
+    case 'medal':add(C(0.16,0.16,0.05,20),0,0.3,0,PI/2,0,0);add(B(0.1,0.3,0.02),-0.07,0.56,0,0,0,0.35);
+      add(B(0.1,0.3,0.02),0.07,0.56,0,0,0,-0.35);break;
+    default:add(C(0.2,0.24,0.08,16),0,0.04,0);add(C(0.09,0.16,0.34,12),0,0.25,0);add(S(0.15,14,12),0,0.52,0);
+  }
+  return g;
 }
 
 class Board3D{
@@ -4065,14 +4254,21 @@ class Board3D{
     this.camera.position.set(0,24,11);
     this.camera.lookAt(0,0,0);
   }
-  addPlayer(id,color){
+  addPlayer(id,color,pieceKey){
     const grp=new THREE.Group();
-    const pts=[[0.001,0],[0.30,0],[0.30,0.09],[0.12,0.17],[0.10,0.30],[0.19,0.38],[0.11,0.47],[0.21,0.57],[0.09,0.66],[0.001,0.72]]
-      .map(p=>new THREE.Vector2(p[0],p[1]));
-    const mesh=new THREE.Mesh(
-      new THREE.LatheGeometry(pts,28),
-      new THREE.MeshStandardMaterial({color:color,emissive:color,emissiveIntensity:0.32,metalness:0.35,roughness:0.35}));
-    mesh.scale.setScalar(1.15);
+    let mesh;
+    if(pieceKey&&PIECE_LIB.some(p=>p.k===pieceKey)){
+      /* v17.7: real 3D game piece chosen in the lobby (fallback: classic pawn) */
+      const rec=PIECE_LIB.find(p=>p.k===pieceKey);
+      mesh=makePiece(rec.s,color);
+    }else{
+      const pts=[[0.001,0],[0.30,0],[0.30,0.09],[0.12,0.17],[0.10,0.30],[0.19,0.38],[0.11,0.47],[0.21,0.57],[0.09,0.66],[0.001,0.72]]
+        .map(p=>new THREE.Vector2(p[0],p[1]));
+      mesh=new THREE.Mesh(
+        new THREE.LatheGeometry(pts,28),
+        new THREE.MeshStandardMaterial({color:color,emissive:color,emissiveIntensity:0.32,metalness:0.35,roughness:0.35}));
+      mesh.scale.setScalar(1.15);
+    }
     grp.add(mesh);
     const blob=new THREE.Mesh(
       new THREE.CircleGeometry(0.42,24),
@@ -4986,7 +5182,7 @@ const G={
   deck:[], deckRound:0, turn:0, turnCount:0, current:null, phase:'idle',
   finals:{qs:[],idx:0,need:3,got:0},     /* THE FINALS: 3 hard Qs, all correct to win */
   deadline:0, timerInt:null, lastTick:-1, skipAI:false,
-  mode:'solo', room:'', host:null, guests:[], playRole:'', myIdx:-1, gconn:null, /* v16.5 multiplayer */
+  mode:'solo', room:'', host:null, guests:[], pick:{}, playRole:'', myIdx:-1, gconn:null, /* v16.5 multiplayer; pick: seat→piece key chosen in the lobby */
   b3d:null, r3d:null
 };
 function catColor(i){if(i==null||i<0)return '#ffd166';return G.catColors[i]||CAT_COLORS[i%CAT_COLORS.length];}
@@ -5079,7 +5275,7 @@ function castScanNow(){
   if(rtcRescanFn)rtcRescanFn();
   else rtcPhone();
 }
-function pubPlayer(p){return{id:p.id,name:p.name,color:p.color,pos:p.pos,wedges:p.wedges,score:p.score};}
+function pubPlayer(p){return{id:p.id,name:p.name,color:p.color,pos:p.pos,wedges:p.wedges,score:p.score,piece:p.piece||null};}
 function syncPawns(){castSend({type:'pawns',players:G.players.map(pubPlayer)});}
 
 /* ---------------- one-link TV channel (WebRTC via PeerJS cloud) ----------------
@@ -5218,7 +5414,7 @@ function hostRoom(code,cb){
   }).catch(e=>{if(cb)cb(e);});
 }
 function acceptGuest(conn){
-  const g={id:conn.peer,name:'',idx:-1,conn,open:false};
+  const g={id:conn.peer,name:'',idx:-1,conn,open:false,piece:null};
   G.guests.push(g);
   conn.on('open',()=>{
     g.open=true;
@@ -5243,13 +5439,20 @@ function handleGuestMsg(g,msg){
     g.name=String(msg.name||'').slice(0,14)||('Player '+(g.idx+1));
     if(G.phase!=='idle'){
       /* mid-game join: attach to the running match as an extra player */
-      const np={id:g.idx,name:g.name,color:PLAYER_COLORS[g.idx%PLAYER_COLORS.length],wedges:{},score:0,pos:0};
+      const np={id:g.idx,name:g.name,color:PLAYER_COLORS[g.idx%PLAYER_COLORS.length],wedges:{},score:0,pos:0,
+        piece:(g.piece&&G.players.every(p=>p.piece!==g.piece))?g.piece:(fallbackPieces(G.players.map(p=>p.piece).filter(Boolean))[0]||null)};
       G.players.push(np);
       syncTV();renderScoreboard();
       try{g.conn.send({type:'state',players:G.players.map(pubPlayer),cats:G.cats,catColors:G.catColors,piesWin:G.piesWin,phase:G.phase,turn:G.turn,myIdx:g.idx});}catch(e){}
     }else{
       lobbyGuests();
     }
+    return;
+  }
+  /* v17.7: the guest chose a game piece in their own lobby picker */
+  if(msg.type==='pick'){
+    const k=String(msg.piece||'');
+    if(PIECE_LIB.some(p=>p.k===k))g.piece=k;
     return;
   }
   if(G.phase==='idle')return;
@@ -5333,7 +5536,7 @@ function guestBuildBoard(){
     try{G.b3d=new Board3D($('#board3d'),{cats:G.cats,catIcons:G.catIcons});}
     catch(e){return;}
     (G.players||[]).forEach(p=>{
-      G.b3d.addPlayer(p.id,p.color);
+      G.b3d.addPlayer(p.id,p.color,p.piece);
       G.b3d.pawns.get(p.id).group.userData.idx=p.pos||0;
       if(p.pos>0){const v=spacePos(p.pos);G.b3d.pawns.get(p.id).group.position.set(v.x,0.14,v.z);}
     });
@@ -5513,12 +5716,62 @@ function buildPlayerRows(n){
   const saved=store.get('names',['Player 1','Player 2','Player 3','Player 4']);
   for(let i=0;i<n;i++){
     const row=document.createElement('div');row.className='prow';
+    /* v17.7: each seat gets a piece chip — tap to choose from five random pieces */
     row.innerHTML=`<span class="dot" style="background:${PLAYER_COLORS[i]};color:${PLAYER_COLORS[i]}"></span>
-      <input maxlength="14" value="${esc(saved[i]||('Player '+(i+1)))}" data-i="${i}">`;
+      <input maxlength="14" value="${esc(saved[i]||('Player '+(i+1)))}" data-i="${i}">
+      <button class="piecebtn${(G.pick||{})[i]?' set':''}" data-seat="${i}" title="Choose a game piece">${(G.pick||{})[i]?pieceEmoji((G.pick||{})[i]):'🎲'}</button>`;
     wrap.appendChild(row);
   }
 }
+/* v17.7 game-piece picker: one <dialog> serves both flows — a host tapping a
+   seat chip (persists per-seat in store 'picks'), or a guest after joining a
+   room (sends {type:'pick'} to the host phone and remembers it locally). */
+let _pickCtx=null;                      /* {seat:i} on host, or {guest:true} */
+function refreshPieceChip(seat){
+  const k=(G.pick||{})[seat],btn=$('#playerNames [data-seat="'+seat+'"]');
+  if(!btn)return;
+  btn.textContent=k?pieceEmoji(k):'🎲';
+  btn.classList.toggle('set',!!k);
+}
+function renderPickGrid(){
+  const ctx=_pickCtx||{},sel=ctx.guest?store.get('gpick',''):(G.pick||{})[ctx.seat];
+  const valid=k=>PIECE_LIB.some(p=>p.k===k);
+  $('#pickGrid').innerHTML=offerPieces(ctx.guest?(G.myIdx>=0?G.myIdx:9):(ctx.seat|0),valid(sel)?sel:null).map(k=>{
+    const p=PIECE_LIB.find(x=>x.k===k)||{n:'Mystery Piece'};
+    return `<button class="pieceCard${k===sel?' on':''}" data-k="${k}"><span class="pe">${pieceEmoji(k)}</span><span class="pn">${esc(p.n)}</span></button>`;
+  }).join('');
+}
+function choosePiece(k){
+  if(!PIECE_LIB.some(p=>p.k===k))return;
+  const ctx=_pickCtx||{};Audio_.click();
+  if(ctx.guest){
+    store.set('gpick',k);
+    try{if(G.gconn)G.gconn.send({type:'pick',piece:k});}catch(e){}
+    const b=$('#guestPieceBtn');b.textContent=pieceEmoji(k);b.classList.add('set');
+  }else{
+    G.pick[ctx.seat|0]=k;store.set('picks',G.pick);refreshPieceChip(ctx.seat|0);
+  }
+  $('#dlgPick').close();
+}
+function initPickDialog(){
+  /* delegate taps on the five cards + reshuffle inside #pickGrid */
+  $('#pickGrid').addEventListener('click',e=>{
+    const c=e.target.closest('.pieceCard');if(c)choosePiece(c.dataset.k);
+  });
+  $('#pickMore').onclick=()=>{_pieceSalt++;renderPickGrid();Audio_.click();};
+  $('#pickDone').onclick=()=>$('#dlgPick').close();
+}
+function pickSheet(seat){_pickCtx={seat:seat|0};renderPickGrid();$('#dlgPick').showModal();}
+function guestPicker(){_pickCtx={guest:true};renderPickGrid();$('#dlgPick').showModal();}
 function initLobby(){
+  /* v17.7: restore per-seat piece picks + the guest's own pick, and wire the
+     picker dialog once (chips live inside #playerNames, rebuilt on row changes) */
+  G.pick=(G.pick&&typeof G.pick==='object')?G.pick:(store.get('picks',{})||{});
+  initPickDialog();
+  $('#playerNames').addEventListener('click',e=>{
+    const b=e.target.closest('.piecebtn');if(!b)return;
+    pickSheet(+b.dataset.seat);
+  });
   let n=store.get('np',2);
   $$('#segPlayers button').forEach(b=>{
     b.classList.toggle('on',+b.dataset.n===n);
@@ -5594,6 +5847,10 @@ function initLobby(){
   $('#roomBox').classList.toggle('hidden',pm!=='multi');
   $('#inpGuestName').value=store.get('guestName','');
   $('#inpGuestName').addEventListener('change',e=>store.set('guestName',e.target.value.trim().slice(0,14)));
+  /* v17.7: the guest's own piece card — hidden until a successful room join */
+  const gp=store.get('gpick','');
+  if(PIECE_LIB.some(p=>p.k===gp)){$('#guestPieceBtn').textContent=pieceEmoji(gp);$('#guestPieceBtn').classList.add('set');}
+  $('#guestPieceBtn').onclick=()=>{Audio_.click();guestPicker();};
   $('#btnCreateRoom').onclick=()=>{
     Audio_.click();
     const btn=$('#btnCreateRoom');btn.disabled=true;btn.textContent='Opening room…';
@@ -5623,6 +5880,8 @@ function initLobby(){
       G.myIdx=-1; /* will be set when the host assigns a seat */
       $('#roomHint').textContent='Joined room '+code+' — waiting for the host to start…';
       toast('📱 Joined room '+code);
+      /* v17.7: reveal this phone's own piece picker now that we're in the room */
+      $('#guestPick').classList.remove('hidden');
     });
   };
 }
@@ -5802,7 +6061,21 @@ function stub3D(){
 
 /* ---------------- sender: match flow ---------------- */
 async function startMatch(names,cats){
-  G.players=names.map((nm,i)=>({id:i,name:nm,color:PLAYER_COLORS[i],pos:0,wedges:{},score:0}));
+  /* v17.7 game pieces: a guest's own lobby pick beats the host's chip for that
+     seat, which beats the piece carried over from the last match; duplicates
+     lose to whoever claimed the key first, and unclaimed seats fall back to
+     deterministic leftovers from today's catalogue (classic pawn if none). */
+  const oldP=(G.players||[]).map(p=>p.piece||null);
+  const used=[],assign=names.map(()=>null);
+  for(let i=0;i<names.length;i++){
+    const gp=((G.guests||[]).find(x=>x.idx===i)||{}).piece;
+    for(const c of [gp,(G.pick||{})[i],oldP[i]]){
+      if(c&&PIECE_LIB.some(p=>p.k===c)&&used.indexOf(c)<0){assign[i]=c;used.push(c);break;}
+    }
+  }
+  const fb=fallbackPieces(used);let fi=0;
+  for(let i=0;i<names.length;i++)if(!assign[i]&&fi<fb.length)assign[i]=fb[fi++];
+  G.players=names.map((nm,i)=>({id:i,name:nm,color:PLAYER_COLORS[i],pos:0,wedges:{},score:0,piece:assign[i]||null}));
   G.cats=cats;G.catColors=cats.map((_,i)=>CAT_COLORS[i%CAT_COLORS.length]);
   /* pies-to-win rule: how many full pies unlock the GOAL (lobby setting, 1..cats.length) */
   G.piesWin=clamp(+store.get('piesWin',6)||6,1,Math.max(1,cats.length));
@@ -5817,7 +6090,7 @@ async function startMatch(names,cats){
   G.b3d=stub3D();
   try{await loadThree();G.b3d=new Board3D($('#board3d'),{cats:G.cats,catIcons:G.catIcons});}
   catch(e){toast('3D engine unavailable — playing without board visuals');}
-  G.players.forEach(p=>{G.b3d.addPlayer(p.id,p.color);G.b3d.pawns.get(p.id).group.userData.idx=0;});
+  G.players.forEach(p=>{G.b3d.addPlayer(p.id,p.color,p.piece);G.b3d.pawns.get(p.id).group.userData.idx=0;});
   renderScoreboard();
   castSend({type:'init',players:G.players.map(pubPlayer),cats:G.cats,catColors:G.catColors,piesWin:G.piesWin,catIcons:G.catIcons,icVec:vecBundle()});
   $('#btnHome').onclick=()=>{if(confirm('End this game?'))openPlayAgain(null);};
@@ -5967,6 +6240,15 @@ function buzz(p){try{if(navigator.vibrate)navigator.vibrate(p);}catch(e){}}
 const DT_POSE={1:[0,0],2:[-90,0],3:[0,-90],4:[0,90],5:[90,0],6:[0,180]};
 const DT_LAND={x:1.2,y:0.66};      /* final on-screen cube size as a multiple of 104px */
 let dtRaf=0,dtTimer=0,dtSwipe=null,dtWired=false;
+/* v17.7 — the dice must stay inside the GAME WINDOW: below the topbar and
+   above the prompt/scoreboard zone. Every bounce, landing glide, spawn point
+   and drag clamp is derived from this rect (works on phone AND TV). */
+function dtArea(){
+  const W=window.innerWidth,H=window.innerHeight;
+  const top=Math.min(96,Math.max(58,Math.round(H*0.09)));   /* topbar band */
+  const bot=H-Math.max(118,Math.round(H*0.19));             /* prompt/score band */
+  return{W,top,bot,h:Math.max(240,bot-top)};
+}
 /* shared flight physics: gravity, wall bounces (each with a haptic tick), then a
    centre-stage landing glide that settles on the rolled face */
 function dtFly(roll,root,x,y,vx,vy,msg,sub){
@@ -5974,7 +6256,8 @@ function dtFly(roll,root,x,y,vx,vy,msg,sub){
   const scene=root.querySelector('#dtScene'),cube=root.querySelector('#dtCube'),m=root.querySelector('#dtMsg');
   if(!scene||!cube)return;
   cancelAnimationFrame(dtRaf);clearTimeout(dtTimer);
-  const W=window.innerWidth,H=window.innerHeight,S=104;
+  const A=dtArea(),W=A.W,H=window.innerHeight,S=104,M=12;   /* v17.7: game-window rect */
+  const xLo=M,xHi=W-S-M,yTop=A.top+M,yBot=Math.max(A.top+S*0.3,A.bot-S);
   root.classList.add('on','flying');
   m.classList.remove('on');
   m.innerHTML=msg?`${esc(msg)}${sub?`<small>${esc(sub)}</small>`:''}`:'';
@@ -5996,16 +6279,17 @@ function dtFly(roll,root,x,y,vx,vy,msg,sub){
       /* free flight: gravity + bounces off every edge */
       vy+=grav*dt;x+=vx*dt;y+=vy*dt;
       rx+=vrx*dt;ry+=vry*dt;rz+=vrz*dt;
-      if(x<0){x=0;vx=Math.abs(vx)*0.84;Audio_.hop();buzz(12);}
-      else if(x>W-S){x=W-S;vx=-Math.abs(vx)*0.84;Audio_.hop();buzz(12);}
-      if(y>H-S){y=H-S;vy=-Math.abs(vy)*0.62;vx*=0.86;vrx*=0.85;vry*=0.85;vrz*=0.85;
+      if(x<xLo){x=xLo;vx=Math.abs(vx)*0.84;Audio_.hop();buzz(12);}
+      else if(x>xHi){x=xHi;vx=-Math.abs(vx)*0.84;Audio_.hop();buzz(12);}
+      if(y>yBot){y=yBot;vy=-Math.abs(vy)*0.62;vx*=0.86;vrx*=0.85;vry*=0.85;vrz*=0.85;
         if(Math.abs(vy)>H*0.18){Audio_.hop();buzz(16);}}
+      else if(y<yTop){y=yTop;vy=Math.abs(vy)*0.42;vx*=0.9;}   /* soft ceiling — stay in the window */
       draw();dtRaf=requestAnimationFrame(frame);return;
     }
     /* landing: glide to centre-stage, scale up, settle on the rolled face */
     if(!land0)land0={x,y,rx,ry,rz};
     const k=Math.min(1,(el-T_TOSS)/T_LAND),e=1-Math.pow(1-k,3);
-    const tx=(W-S*DT_LAND.x)/2,ty=(H-S*DT_LAND.y)/2;
+    const tx=(W-S*DT_LAND.x)/2,ty=A.top+(A.bot-A.top-S*DT_LAND.y)/2;   /* centre of the game window */
     x=land0.x+(tx-land0.x)*e;y=land0.y+(ty-land0.y)*e;
     rx=land0.rx+(trx-land0.rx)*e;ry=land0.ry+(tryy-land0.ry)*e;rz=land0.rz+(trz-land0.rz)*e;
     draw();
@@ -6021,11 +6305,12 @@ function dtFly(roll,root,x,y,vx,vy,msg,sub){
 /* automatic throw (TV mirror / fallback): tossed in from a random side */
 function throwDice(roll,root,msg,sub){
   if(!root)return;
-  const W=window.innerWidth,H=window.innerHeight,S=104;
+  const A=dtArea(),W=A.W,S=104;
   const fromLeft=Math.random()<0.5;
-  const x=fromLeft?-S-10:W+10,y=H*(0.18+Math.random()*0.35);
+  /* v17.7: spawn inside the game window (just off its side edge), never behind the topbar */
+  const x=fromLeft?-S-10:W+10,y=A.top+A.h*(0.12+Math.random()*0.4);
   const vx=(fromLeft?1:-1)*W*(0.75+Math.random()*0.45);
-  const vy=-H*(0.35+Math.random()*0.45);
+  const vy=-A.h*(0.55+Math.random()*0.6);
   dtFly(roll,root,x,y,vx,vy,msg,sub);
 }
 /* the big-screen version of the throw (receiver only) */
@@ -6042,11 +6327,11 @@ function armSwipeThrow(p){
   if(m)m.classList.remove('on');
   if(prompt)prompt.innerHTML=`<b>${esc(p.name)}</b> — it's your throw!<small>⬆ swipe up to throw the dice</small>`;
   root.classList.add('on','armed');root.classList.remove('flying');
-  /* park the cube at the bottom of the screen, bobbing, ready to be flicked */
+  /* park the cube inside the game window, bobbing, ready to be flicked */
   const scene=root.querySelector('#dtScene'),cube=root.querySelector('#dtCube');
   if(scene&&cube){
-    const W=window.innerWidth,H=window.innerHeight;
-    scene.style.transform=`translate(${W/2-52}px,${H*0.58}px)`;
+    const A=dtArea();
+    scene.style.transform=`translate(${A.W/2-52}px,${A.top+A.h*0.62}px)`;
     cube.style.transform='rotateX(-22deg) rotateY(28deg)';
   }
   dtSwipe={p,sx:0,sy:0,st:0,moved:0,active:false};
@@ -6071,8 +6356,10 @@ function wireSwipeThrow(root){
     if(scene){
       const mt=/translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(scene.style.transform||'');
       let cx=mt?parseFloat(mt[1]):0,cy=mt?parseFloat(mt[2]):0;
-      cx=Math.max(-20,Math.min(window.innerWidth-84,cx+dx));
-      cy=Math.max(40,Math.min(window.innerHeight-120,cy+dy));
+      /* v17.7: dragging may only move the cube inside the game window */
+      const A=dtArea();
+      cx=Math.max(A.W*0.02,Math.min(A.W-84-A.W*0.02,cx+dx));
+      cy=Math.max(A.top+6,Math.min(A.bot-96,cy+dy));
       scene.style.transform=`translate(${cx}px,${cy}px)`;
       const cube=cubeOf(root);
       if(cube)cube.style.transform=`rotateX(${-22-dy*0.5}deg) rotateY(${28+dx*0.5}deg)`;
@@ -6086,8 +6373,9 @@ function wireSwipeThrow(root){
     const dx=e.clientX-dtSwipe.sx,dy=e.clientY-dtSwipe.sy;
     const dist=Math.hypot(dx,dy);
     const mt=scene?/translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(scene.style.transform||''):null;
-    const px=mt?parseFloat(mt[1]):window.innerWidth/2-52;
-    const py=mt?parseFloat(mt[2]):window.innerHeight*0.58;
+    const A=dtArea();   /* v17.7: fallback park position inside the game window */
+    const px=mt?parseFloat(mt[1]):A.W/2-52;
+    const py=mt?parseFloat(mt[2]):A.top+A.h*0.62;
     if(dist<44){ /* too shy — nudge them again */
       const prompt=root.querySelector('#dtPrompt');
       if(prompt)prompt.innerHTML=`<b>${esc(p.name)}</b> — swipe properly!<small>⬆ flick up across the screen, harder!</small>`;
@@ -6224,12 +6512,20 @@ function showNext(label){
 }
 /* shared continuation after a reveal — used by the host's button AND by
    guests' 'next' messages. A short debounce stops a double-tap (host +
-   guest at the same moment) from advancing two turns. */
-let _nextGoAt=0;
+   guest at the same moment) from advancing two turns — but ONLY while the
+   game state is unchanged since the previous call: v17.7 fix, a pure time
+   gate also swallowed a legal Next when the previous advance had already
+   moved the game on (finals: correct → next question → wrong → next), and
+   the tap was lost forever because the button stayed visible. */
+let _nextGoAt=0,_nextGoSig='';
+function nextGoSig(){
+  return [G.phase,G.turn,G.turnCount,(G.finals&&G.finals.idx),(G.finals&&G.finals.got),
+    (G.finals&&G.finals.awaitNext?1:0),(G.finals&&G.finals.pending),(G.winner?G.winner.id:-1)].join('|');
+}
 function showNextGo(){
-  const now=Date.now();
-  if(now-_nextGoAt<400)return;
-  _nextGoAt=now;
+  const now=Date.now(),sig=nextGoSig();
+  if(now-_nextGoAt<400&&sig===_nextGoSig)return;   /* genuine same-reveal double-tap */
+  _nextGoAt=now;_nextGoSig=sig;
   /* guest phone: the host owns turn progression — ask it to advance (or, on
      the win screen, to open the rematch dialog) and wait for the next packet */
   if(G.gconn&&G.playRole==='guest'){
@@ -6527,7 +6823,7 @@ function rvInit(m){
   if(G.r3d){
     G.r3d.clearPlayers();
     m.players.forEach(p=>{
-      G.r3d.addPlayer(p.id,p.color);
+      G.r3d.addPlayer(p.id,p.color,p.piece);
       G.r3d.pawns.get(p.id).group.userData.idx=p.pos||0;
       const pos=p.pos||0;
       if(pos>0){const v=spacePos(pos);G.r3d.pawns.get(p.id).group.position.set(v.x,0.14,v.z);}
