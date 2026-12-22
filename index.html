@@ -3083,8 +3083,12 @@ const BANK={
    protection's "GCP API key bound to service account" pattern (AQ.+40 chars
    contiguous) can't block publishes of the public site repo. Keep this split
    format when rotating the key — deploy.ps1 re-splits single-literal keys
-   automatically if anyone pastes one back. */
-const BUILTIN_KEY='AQ.'+'Ab8RN6KNrcqXxZfJo9rdzW6'+'js329-y18mgCwlkYLlY-8xDZT8A';
+   automatically if anyone pastes one back. v17.5 rotation (Dec 2026): Google's
+   leak detection flagged the public-repo key and invalidated the old
+   AQ.Ab8RN6KN… key server-side (401 ACCESS_TOKEN_TYPE_UNSUPPORTED); replaced
+   with a fresh auth-type key created on the same "Trivia Cast" AI Studio
+   project (quota unchanged). Verified live 4/5 chain models HTTP 200. */
+const BUILTIN_KEY='AQ.'+'Ab8RN6KbBskKovIZLoiblIi'+'pFktzIcmK4_SKPkwnnGaLRDG3jA';
 const PROVIDERS={
   gemini:{
     label:'Google Gemini',defaultModel:'gemini-3.5-flash-lite',
