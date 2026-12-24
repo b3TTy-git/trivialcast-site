@@ -396,15 +396,8 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
 
   <div class="card">
     <h3>AI question writer</h3>
-    <div class="seg" id="segProvider">
-      <button data-p="gemini" class="on">Cloud AI ☁</button>
-      <button data-p="ninfer">Local AI 🏠</button>
-    </div>
-    <label class="f">API key (stored only on this device — Cloud AI has a free one built in)</label>
-    <input id="apiKey" type="password" placeholder="Paste your API key (blank = offline bank)" autocomplete="off">
-    <label class="f">Model (optional)</label>
-    <input id="apiModel" placeholder="default" autocomplete="off">
-    <div class="help" id="keyHelp"></div>
+    <div class="help">Cloud AI writes your questions out of the box (a free key is built in) — or switch to Local AI running on your own PC. Provider, server IP, API key &amp; model are all configured in Settings.</div>
+    <button class="btn ghost" id="btnAiSettings" style="margin-top:10px">⚙️ Configure AI in Settings</button>
   </div>
 
   <button class="btn gold big" id="btnStart">⚡ START GAME</button>
@@ -568,6 +561,22 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
   </div>
 
   <div class="setsec">
+    <h4>AI question writer</h4>
+    <div class="seg" id="segProvider">
+      <button data-p="gemini" class="on">Cloud AI ☁</button>
+      <button data-p="ninfer">Local AI 🏠</button>
+    </div>
+    <label class="f">Local AI server IP (used by Local AI only)</label>
+    <input id="aiHost" placeholder="192.168.1.2" autocomplete="off">
+    <div class="help" style="margin-top:6px">The address of the PC running your AI server — port 8088 is used automatically. Leave the default unless your PC has a different address.</div>
+    <label class="f">API key (optional — Cloud AI has a free one built in)</label>
+    <input id="apiKey" type="password" placeholder="Paste your API key (blank = offline bank)" autocomplete="off">
+    <label class="f">Model (optional)</label>
+    <input id="apiModel" placeholder="default" autocomplete="off">
+    <div class="help" id="keyHelp"></div>
+  </div>
+
+  <div class="setsec">
     <details>
       <summary>How to play &amp; cast</summary>
       <div class="help" style="font-size:14px;margin-top:0">
@@ -603,7 +612,7 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
       <summary>AI options</summary>
       <div class="help" style="font-size:14px;margin-top:0">
         <p><b>Cloud AI ☁:</b> a free key is built in — AI questions work out of the box, and if the first key ever struggles the game silently switches to a free backup key. Tap “Skip AI” on the loading screen for offline-bank-only play.</p>
-        <p style="margin-top:8px"><b>Local AI 🏠:</b> Basalt running on your own PC (192.168.1.2:8088) — no key, no cloud, questions never leave your home.</p>
+        <p style="margin-top:8px"><b>Local AI 🏠:</b> Basalt running on your own PC — set its IP in the AI section above (default 192.168.1.2, port 8088). No key, no cloud, questions never leave your home.</p>
       </div>
     </details>
   </div>
@@ -624,7 +633,7 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
 <script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
 <script>
 'use strict';
-const APP_VERSION='17.10'; /* keep in sync with build.gradle versionName + sw.js CACHE */
+const APP_VERSION='17.11'; /* keep in sync with build.gradle versionName + sw.js CACHE */
 /* ============================================================
    TRIVIALCAST — game code
    Sections: util · audio · questions(AI+bank) · 3D board ·
@@ -3224,8 +3233,13 @@ const PROVIDERS={
   },
   ninfer:{
     label:'Local AI (your PC)',defaultModel:'Qwen4-35B-A3B-Uncensored-GGUF',
-    hint:'No key needed — runs on your own PC (192.168.1.2:8088). Questions never leave your home. Leave key blank.',
-    url:()=>'http://192.168.1.2:8088/v1/chat/completions',
+    hint:'No key needed — runs on your own PC. Set its IP in the field above (default 192.168.1.2, port 8088). Questions never leave your home. Leave key blank.',
+    /* v17.10: server address is user-configurable (Settings → AI question writer).
+       Forgiving parse: strips http(s):// prefix, any path and a typed :port so
+       pasted values like "http://192.168.1.2:8088" still work. */
+    url:()=>{const h=(store.get('aiHost','')||'').trim().toLowerCase()
+      .replace(/^https?:\/\//,'').split('/')[0].split(':')[0]||'192.168.1.2';
+      return 'http://'+h+':8088/v1/chat/completions';},
     headers:()=>({'Content-Type':'application/json'}),
     body:(p,m)=>({model:m,messages:[{role:'user',content:p}],temperature:1.05,max_tokens:8192}),
     extract:j=>{try{return j.choices[0].message.content||'';}catch(e){return '';}}
@@ -6596,6 +6610,10 @@ function initLobby(){
   $('#apiModel').value=store.get('model','');
   $('#apiKey').addEventListener('change',e=>store.set('key',e.target.value.trim()));
   $('#apiModel').addEventListener('change',e=>store.set('model',e.target.value.trim()));
+  /* v17.10: the AI fields moved from the lobby card into Settings (#dlgSettings) —
+     the IDs above now live there; wire the new Local-AI server IP field too. */
+  $('#aiHost').value=store.get('aiHost','')||'192.168.1.2';
+  $('#aiHost').onchange=e=>{store.set('aiHost',e.target.value.trim());Audio_.click();};
   $('#btnStart').onclick=startGame;
   $('#btnRandCats').onclick=()=>{Audio_.click();randomizeCats();};
   /* fully random by default: if no category has been typed in, pre-fill the
@@ -6609,10 +6627,12 @@ function initLobby(){
   const forceRole=r=>{store.set('role',r);const u=new URL(location.href);u.searchParams.set('role',r);location.href=u.toString();};
   $('#roleSender').onclick=()=>{if(curRole!=='sender')forceRole('sender');};
   $('#roleReceiver').onclick=()=>{if(curRole!=='receiver')forceRole('receiver');};
-  $('#btnSettings').onclick=()=>{
+  const openSettings=()=>{
     $('#receiverUrl').value=location.href.split('?')[0]+'?role=receiver';
     $('#dlgSettings').showModal();
   };
+  $('#btnSettings').onclick=openSettings;
+  $('#btnAiSettings').onclick=openSettings; /* v17.10: lobby AI card → Settings */
   $('#dlgClose').onclick=()=>$('#dlgSettings').close();
   /* ---- v17.10: graphics toggles + question language ----
      Every toggle writes through store and applies to the local board at once;
