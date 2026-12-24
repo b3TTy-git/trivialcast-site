@@ -101,6 +101,7 @@ label.f{display:block;font-size:13px;color:var(--dim);margin:12px 0 6px}
 #ctl{position:relative;z-index:1;max-width:560px;width:100%;margin:0 auto;padding:12px 14px calc(150px + env(safe-area-inset-bottom))}
 .topbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 2px}
 .topbar .title{font-weight:900;font-size:18px;letter-spacing:.5px;text-shadow:0 2px 10px rgba(0,0,0,.85),0 0 3px rgba(0,0,0,.9)}
+.topbar .title .ver{font-size:10px;font-weight:600;letter-spacing:.4px;opacity:.4;margin-left:7px;vertical-align:2px}
 .iconbtn{width:42px;height:42px;border-radius:12px;background:var(--card);border:1px solid #2c3563;
   display:flex;align-items:center;justify-content:center;font-size:19px}
 .iconbtn.on{border-color:var(--accent2);box-shadow:0 0 14px rgba(0,210,255,.35);color:var(--accent2)}
@@ -163,6 +164,7 @@ label.f{display:block;font-size:13px;color:var(--dim);margin:12px 0 6px}
 #tvHud{position:absolute;inset:0;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;padding:2.2vmin}
 #tvTop{display:flex;justify-content:space-between;align-items:flex-start;gap:2vmin}
 #tvTitle{font-size:3.2vmin;font-weight:900;letter-spacing:.15em;color:var(--gold);text-shadow:0 0 18px rgba(255,209,102,.5)}
+#tvTitle .ver{font-size:1.5vmin;font-weight:600;letter-spacing:.08em;opacity:.4;margin-left:1.2vmin;vertical-align:.6vmin}
 #tvScore{display:flex;gap:1.2vmin}
 .chip{display:flex;align-items:center;gap:.8vmin;background:rgba(10,14,30,.72);border:1px solid #2c3563;
   border-radius:999px;padding:.8vmin 1.6vmin;font-size:1.9vmin;font-weight:700;backdrop-filter:blur(6px)}
@@ -405,7 +407,7 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
   <div id="ctl">
     <div class="topbar">
       <button class="iconbtn" id="btnHome" title="Home">🏠</button>
-      <div class="title">TRIVIA CAST</div>
+      <div class="title">TRIVIA CAST<span class="ver" id="appVer"></span></div>
       <button class="iconbtn" id="btnCast" title="Cast to TV">📺</button>
     </div>
 
@@ -441,7 +443,7 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
 <div id="tv" class="hidden">
   <div id="tvHud">
     <div id="tvTop">
-      <div id="tvTitle">TRIVIA CAST</div>
+      <div id="tvTitle">TRIVIA CAST<span class="ver" id="tvVer"></span></div>
       <div id="tvScore"></div>
     </div>
     <div id="tvCenter">
@@ -551,6 +553,7 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
 <script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
 <script>
 'use strict';
+const APP_VERSION='17.9'; /* keep in sync with build.gradle versionName + sw.js CACHE */
 /* ============================================================
    TRIVIALCAST — game code
    Sections: util · audio · questions(AI+bank) · 3D board ·
@@ -5319,8 +5322,103 @@ let castCtx=null,castSession=null,castBus=null,castReady=false;
 let rtcConns=[]; /* v16.5: array of live one-link TV channels (was a single
                     rtcConn — fine for one phone, but the host may hold the TV
                     link AND rescan; an array keeps every live channel) */
+/* ---------------- v17.9: RemoteDisplay cast (virtual display) ----------------
+   On Android the cast button can render THIS page inside a Cast session on a
+   Shield / Chromecast via the native RemoteDisplayPlugin (androidx MediaRouter
+   discovery + CastRemoteDisplayLocalService). The phone talks to the plugin
+   through the raw Capacitor bridge; the TV-side page (?role=receiver&rd=1)
+   receives messages on window.__rdOnPhone and answers via window.AndroidRd.
+   Everything degrades gracefully: no bridge → the old Cast-SDK / one-link
+   WebRTC paths run exactly as before. RD_ENABLED=false restores v17.8 behaviour. */
+const RD_ENABLED=true;
+const RD={active:false,lst:null,waitReady:null};
+function rdCap(){
+  const c=window.Capacitor;
+  return(c&&typeof c.toNative==='function'&&typeof c.addListener==='function')?c:null;
+}
+function rdIsReceiverMode(){
+  try{
+    if(new URLSearchParams(location.search).get('rd')!=='1')return false;
+    return!!window.AndroidRd;
+  }catch(e){return false;}
+}
+/* one-shot native call → promise (raw bridge: toNative with {resolve,reject}) */
+function rdCall(cap,method,opts){
+  return new Promise((resolve,reject)=>{
+    try{cap.toNative('RemoteDisplay',method,opts||{},{resolve,reject});}
+    catch(e){reject(e);}
+  });
+}
+/* persistent listeners — registered on the first cast attempt; keeps RD.active
+   in sync with the native session and wakes doCast's ready-wait */
+function rdEnsureListener(){
+  if(RD.lst)return;
+  const cap=rdCap();if(!cap)return;
+  RD.lst={
+    state:cap.addListener('RemoteDisplay','rdState',d=>{
+      if(!d||!d.state)return;
+      if(d.state==='ready'){const w=RD.waitReady;if(w)w();}
+      else if(d.state==='ended'){
+        RD.active=false;
+        const w=RD.waitReady;if(w)w(new Error(d.detail||'cast ended'));
+        const bc=$('#btnCast');if(bc){bc.textContent='📺';bc.title='Cast to TV';}
+        toast('Stopped casting');if(G.b3d)G.b3d.focusOn(null);
+      }else if(d.state==='error'){
+        const w=RD.waitReady;if(w)w(new Error(d.detail||'cast error'));
+      }
+    }),
+    msg:cap.addListener('RemoteDisplay','rdMessage',()=>{ /* reserved: receiver→phone */ })
+  };
+}
+function rdWaitReady(ms){
+  return new Promise((resolve,reject)=>{
+    const done=e=>{clearTimeout(t);if(RD.waitReady===done)RD.waitReady=null;e?reject(e):resolve();};
+    const t=setTimeout(()=>done(new Error('the TV screen did not come up')),ms||25000);
+    RD.waitReady=done;
+  });
+}
+/* Try the RemoteDisplay route first. Returns true when a session is live
+   (or the user backed out of the picker) — caller skips the legacy paths.
+   Returns false on any failure so doCast falls through unchanged. */
+async function rdTryConnect(){
+  const cap=rdCap();if(!cap)return false;
+  let d;
+  try{d=await rdCall(cap,'discover',{});}catch(e){return false;}
+  const routes=(d&&d.routes)||[];
+  if(!routes.length)return false;                 /* no cast devices visible */
+  rdEnsureListener();
+  let sel;
+  if(routes.length===1){
+    try{sel=await rdCall(cap,'select',{routeId:routes[0].id});}catch(e){return false;}
+  }else{
+    try{sel=await rdCall(cap,'pickRoute',{routes:routes});}catch(e){return false;}
+    if(sel&&sel.cancelled)return true;            /* user backed out — stay quiet */
+  }
+  if(!sel||!sel.ok){
+    toast('Cast: '+((sel&&sel.error)||'failed')+' — trying the direct link…');
+    return false;
+  }
+  RD.active=true;
+  const bc=$('#btnCast');if(bc){bc.textContent='📺✓';bc.title='Casting (RemoteDisplay)';}
+  try{await rdWaitReady();}
+  catch(e){
+    RD.active=false;
+    if(bc){bc.textContent='📺';bc.title='Cast to TV';}
+    toast('Cast: '+((e&&e.message)||'failed')+' — trying the direct link…');
+    return false;
+  }
+  toast('Casting! The board is on your TV 📺 ('+(sel.name||'cast device')+')',3600);
+  syncTV();
+  return true;
+}
 function castSend(obj){
   const s=JSON.stringify(obj);
+  /* v17.9: RemoteDisplay session — relay the event to the receiver page on
+     the TV (the phone's own board keeps rendering locally as usual) */
+  if(RD.active){
+    const cap=rdCap();
+    if(cap)rdCall(cap,'sendToReceiver',{message:s}).catch(()=>{});
+  }
   if(castBus){try{castBus.send(s);}catch(e){}}
   /* the TV link belongs to the HOST phone in multi-phone mode — a guest's
      own TV scan connection must not double-send events to the screen */
@@ -5354,8 +5452,19 @@ window.__onGCastApiAvailable=function(ok){
   }catch(e){}
 };
 async function doCast(){
+  if(RD.active){ /* already casting through RemoteDisplay */
+    syncTV();toast('Already on your TV 📺');return;
+  }
   if(rtcConns.some(c=>c&&c.open)){ /* already on a TV via the one-link channel */
     syncTV();toast('Already on your TV 📺');return;
+  }
+  /* v17.9: RemoteDisplay first — on Android this renders the game inside a
+     Cast session (virtual display) on a Shield / Chromecast, with no receiver
+     app and no PeerJS link. Any failure falls through to the legacy paths
+     below exactly as before. */
+  if(RD_ENABLED&&rdCap()){
+    toast('📺 Looking for your TV…',2200);
+    if(await rdTryConnect())return;
   }
   if(castCtx&&CAST_APP_ID){
     /* Only take the Cast SDK route when a REGISTERED receiver app exists.
@@ -6179,7 +6288,7 @@ function stub3D(){
   const noop=()=>{};
   return{
     pawns:new Map(),
-    addPlayer(id){this.pawns.set(id,{group:{userData:{idx:0}}});},
+    addPlayer(id){this.pawns.set(id,{group:{userData:{idx:0},position:{set(){}}}});},
     clearPlayers(){this.pawns.clear();},
     movePawn(id,to,done){const pw=this.pawns.get(id);if(pw)pw.group.userData.idx=to;if(done)done();},
     focusOn:noop,pulse:noop,shake:noop,setCatTint:noop,confettiBurst:noop,fireworks:noop,burst:noop,ring:noop,winVortex:noop,setDanger:noop,dispose:noop
@@ -6904,6 +7013,13 @@ function initReceiver(){
 /* receiver transport: Chromecast bus when loaded by a cast device,
    plus the one-link WebRTC channel so a plain TV browser works too */
 function bootReceiverTransport(){
+  /* v17.9: RemoteDisplay mode — the board is up (or 3D failed and questions
+     still work), so tell the phone it may start syncing; every message then
+     arrives through window.__rdOnPhone. No Cast receiver SDK, no PeerJS. */
+  if(rdIsReceiverMode()){
+    try{window.AndroidRd.ready();}catch(e){}
+    return;
+  }
   if(window.cast&&cast.receiver)startCastReceiver();
   rtcTV();
 }
@@ -7120,8 +7236,20 @@ function rvKeepAlive(){
 
 /* ---------------- boot ---------------- */
 window.addEventListener('load',()=>{
+  /* semi-visible build tag so it is always clear which version is running */
+  $('#appVer').textContent='v'+APP_VERSION;
+  $('#tvVer').textContent='v'+APP_VERSION;
   if(G.role==='receiver'){
     rvKeepAlive();   /* v17.2 — keep the board rendering while the phone is used/locked */
+    /* v17.9: RemoteDisplay mode — this page runs inside a Cast virtual display
+       hosted by the phone (RdPresentationService). The native plugin relays
+       every message through window.__rdOnPhone, so skip the Google Cast
+       receiver SDK and the PeerJS one-link channel entirely. */
+    if(rdIsReceiverMode()){
+      window.__rdOnPhone=s=>{let m;try{m=JSON.parse(s);}catch(e){return;}rvHandle(m);};
+      initReceiver();   /* ready is signalled from bootReceiverTransport once the board is up */
+      return;
+    }
     /* load the Google Cast receiver SDK so a registered Cast app
        (Nvidia Shield etc.) can launch this page and talk on CAST_NS */
     loadScript('https://www.gstatic.com/cast/sdk/libs/receiver/2.0.0/cast_receiver.js')
