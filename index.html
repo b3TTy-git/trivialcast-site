@@ -35,9 +35,13 @@ input:focus,select:focus{border-color:var(--accent)}
 
 /* ---------- generic screens ---------- */
 .screen{min-height:100dvh;display:flex;flex-direction:column;align-items:center;padding:24px 18px calc(24px + env(safe-area-inset-bottom))}
+/* v17.13: a real dropped shadow under the TRIVIAL wordmark — text-shadow paints
+   behind the gradient-clipped glyphs (they are transparent), so the blur reads
+   as depth below the letters; the filter keeps the coloured ambient glow. */
 .logo{font-size:44px;font-weight:900;letter-spacing:1px;text-align:center;margin-top:8vh;
   background:linear-gradient(90deg,var(--gold),#ff9f43,var(--accent2),var(--accent));
   -webkit-background-clip:text;background-clip:text;color:transparent;
+  text-shadow:0 7px 22px rgba(0,0,0,.65),0 2px 5px rgba(0,0,0,.5);
   filter:drop-shadow(0 4px 18px rgba(124,92,255,.45));}
 .logo.small{font-size:28px;margin-top:2vh}
 .tagline{color:var(--dim);text-align:center;margin-top:6px;font-size:15px}
@@ -45,6 +49,9 @@ input:focus,select:focus{border-color:var(--accent)}
    too faint (opacity .4) and the lobby had none at all */
 .verchip{display:inline-block;margin-top:14px;font-size:12.5px;font-weight:700;letter-spacing:.6px;
   color:#aab4e8;background:rgba(30,38,74,.78);border:1px solid #3a4580;border-radius:999px;padding:5px 14px}
+/* v17.13: version chip + device-info chip share one centred row under the logo */
+.verrow{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px}
+.verrow .verchip{margin-top:0}
 /* v17.12: the app icon as a soft background watermark at the top of the lobby —
    z-index:-1 keeps it behind every card/text but above the page gradient, and a
    radial mask fades its edges so it blends into the backdrop. */
@@ -94,6 +101,9 @@ label.f{display:block;font-size:13px;color:var(--dim);margin:12px 0 6px}
 .piecebtn{flex:0 0 auto;width:46px;height:44px;border-radius:12px;background:var(--bg2);border:1px solid #2c3563;
   font-size:21px;display:flex;align-items:center;justify-content:center;padding:0}
 .piecebtn.set{border-color:var(--gold);box-shadow:0 0 10px rgba(255,209,102,.4)}
+/* v17.13: multi-phone room roster — read-only name rows and locked piece chips */
+.rname{flex:1;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.piecebtn.locked{opacity:.5;border-style:dashed}
 .dlgPieces{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px}
 .pieceCard{background:var(--bg2);border:1px solid #2c3563;border-radius:14px;padding:10px 4px;text-align:center;color:var(--ink)}
 .pieceCard .pe{font-size:34px;line-height:1.15;display:block}
@@ -333,26 +343,15 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
 <div id="screen-lobby" class="screen">
   <div class="logo">TRIVIAL</div>
   <div class="tagline">Answer on your phone. Watch the battle on the big screen.</div>
-  <div class="verchip" id="lobbyVer"></div>
-
-  <div class="card" id="roleCard">
-    <h3>This device <span style="text-transform:none;letter-spacing:0" id="roleNow">(auto)</span></h3>
-    <div class="seg" style="margin-top:4px">
-      <button id="roleSender">📱 Phone controller</button>
-      <button id="roleReceiver">📺 TV screen</button>
-    </div>
-    <div class="help" id="roleHelp">Wrong role? Tap a button — the page reloads in that mode.</div>
+  <!-- v17.13: the old "This device" role card is gone (role auto-detects now);
+       the version chip gained a neighbour showing which phone this is -->
+  <div class="verrow">
+    <div class="verchip" id="lobbyVer"></div>
+    <div class="verchip" id="devInfo"></div>
   </div>
 
-  <div class="card">
-    <h3>Players</h3>
-    <div class="seg" id="segPlayers">
-      <button data-n="1">1</button><button data-n="2" class="on">2</button>
-      <button data-n="3">3</button><button data-n="4">4</button>
-    </div>
-    <div id="playerNames" style="margin-top:12px"></div>
-  </div>
-
+  <!-- v17.13: Play mode moved to the top (it decides how everyone joins), and
+       gained an "Expand game to TV" shortcut at its bottom -->
   <div class="card">
     <h3>Play mode</h3>
     <div class="seg segmode" id="segMode">
@@ -371,6 +370,19 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
       <div class="roleHint" id="roomHint">Host creates the room, everyone else joins with the 4-letter code. One phone per player.</div>
       <div class="guestpick hidden" id="guestPick"><span>🎭 Your game piece</span><button class="piecebtn" id="guestPieceBtn" title="Choose game piece">🎲</button></div>
     </div>
+    <button class="btn ghost" id="btnExpandTv" style="margin-top:14px;width:100%">📺 Expand game to TV</button>
+  </div>
+
+  <div class="card">
+    <h3>Players</h3>
+    <div class="seg" id="segPlayers">
+      <button data-n="1">1</button><button data-n="2" class="on">2</button>
+      <button data-n="3">3</button><button data-n="4">4</button>
+    </div>
+    <div id="playerNames" style="margin-top:12px"></div>
+    <!-- v17.13: shown in multi-phone mode — lists the players currently in the
+         room; each phone only edits its OWN row (name + game piece) -->
+    <div class="help hidden" id="rosterHint"></div>
   </div>
 
   <div class="card">
@@ -648,7 +660,42 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
 <script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
 <script>
 'use strict';
-const APP_VERSION='17.12'; /* keep in sync with build.gradle versionName + sw.js CACHE */
+const APP_VERSION='17.13'; /* keep in sync with build.gradle versionName + sw.js CACHE */
+/* v17.13: friendly device name for the lobby info chip, parsed from the user
+   agent. Android Chrome's UA-reduction can hide the real model behind a
+   single-letter placeholder — fillDevInfo() then upgrades the label from
+   userAgentData's high-entropy value when the browser offers one. */
+function deviceModelName(){
+  const ua=navigator.userAgent||'';
+  if(/iPhone/.test(ua))return 'Apple iPhone';
+  if(/iPad/.test(ua))return 'Apple iPad';
+  const m=ua.match(/Android[^;)]*;\s*([^);]+)/);
+  let s=m?m[1].trim():'';
+  s=s.replace(/\s*(Build\/|[;,].*)$/,'').trim();   /* strip codename/build fragments */
+  return (s&&s.length>2)?s:'';                     /* single letter = reduced placeholder */
+}
+/* v17.13: fills the lobby device-info chip beside the version badge, e.g.
+   "Phone: Samsung Galaxy S25 Ultra". The UA only carries a model code, and
+   Chrome's UA-reduction can hide it entirely — when that happens the label is
+   upgraded from userAgentData's high-entropy 'model' value instead. */
+function fillDevInfo(){
+  const el=$('#devInfo');if(!el)return;
+  const ua=navigator.userAgent||'';
+  const kind=/Android TV|AFTT|SmartTV|SHIELD/i.test(ua)?'TV':(/Android|iPhone|iPad/.test(ua)?'Phone':'Computer');
+  if(kind==='Computer'){
+    let plat='';try{plat=(navigator.userAgentData&&navigator.userAgentData.platform)||'';}catch(e){}
+    el.textContent='Computer: '+(plat||'this device');return;
+  }
+  const name=deviceModelName();
+  el.textContent=kind+': '+(name||'device');
+  try{
+    const uad=navigator.userAgentData;
+    if(uad&&uad.getHighEntropyValues)uad.getHighEntropyValues(['model']).then(h=>{
+      const m=h&&h.model?String(h.model).trim():'';
+      if(m.replace(/[^A-Za-z0-9]/g,'').length>2)el.textContent=kind+': '+m;
+    }).catch(()=>{});
+  }catch(e){}
+}
 /* ============================================================
    TRIVIALCAST — game code
    Sections: util · audio · questions(AI+bank) · 3D board ·
@@ -6266,6 +6313,8 @@ function lobbyGuests(){
   h.textContent=joined.length
     ? 'Room '+G.room+' — '+joined.map(x=>x.name||'player').join(', ')+' joined. Start when everyone is in.'
     : 'Room '+G.room+' is open. Share the code — others tap “Multiple phones” → Join.';
+  /* v17.13: keep the Players-card roster in sync as joiners arrive or drop */
+  if(G.mode==='multi')buildRosterRows();
 }
 /* guest side: join a host's room and become a thin client. The old bare
    'timeout' hid WHERE the handshake died; now every failure path says so —
@@ -6528,7 +6577,10 @@ function guestHandle(d){
 
 /* ---------------- sender: lobby ---------------- */
 function buildPlayerRows(n){
-  const wrap=$('#playerNames');wrap.innerHTML='';
+  const wrap=$('#playerNames');if(!wrap)return;wrap.innerHTML='';
+  /* v17.13: in multi-phone mode the Players card becomes a live room roster —
+     every phone edits only its OWN row (name + piece chip) */
+  if(G.mode==='multi'&&(G.playRole==='host'||G.playRole==='guest')){buildRosterRows();return;}
   const saved=store.get('names',['Player 1','Player 2','Player 3','Player 4']);
   for(let i=0;i<n;i++){
     const row=document.createElement('div');row.className='prow';
@@ -6537,6 +6589,48 @@ function buildPlayerRows(n){
       <input maxlength="14" value="${esc(saved[i]||('Player '+(i+1)))}" data-i="${i}">
       <button class="piecebtn${(G.pick||{})[i]?' set':''}" data-seat="${i}" title="Choose a game piece">${(G.pick||{})[i]?pieceEmoji((G.pick||{})[i]):'🎲'}</button>`;
     wrap.appendChild(row);
+  }
+}
+/* v17.13: the multi-phone room roster. The host's own seat (0) is editable —
+   name input + tappable piece chip — and every joined guest appears read-only
+   with the piece they picked on their own phone. A guest sees the host slot
+   plus its own editable row. Nobody can touch anyone else's piece. */
+function buildRosterRows(){
+  const wrap=$('#playerNames');if(!wrap)return;wrap.innerHTML='';
+  const hint=$('#rosterHint');
+  const row=(color,nameHtml,chipHtml)=>{
+    const d=document.createElement('div');d.className='prow';
+    d.innerHTML=`<span class="dot" style="background:${color};color:${color}"></span>${nameHtml}${chipHtml}`;
+    wrap.appendChild(d);return d;
+  };
+  const chip=(seat,k,locked,title)=>`<button class="piecebtn${k?' set':''}${locked?' locked':''}" data-seat="${seat}"${locked?' disabled':''} title="${title}">${k?pieceEmoji(k):'🎲'}</button>`;
+  if(G.playRole==='host'){
+    const saved=store.get('names',['Player 1','Player 2','Player 3','Player 4']);
+    row(PLAYER_COLORS[0],
+      `<input maxlength="14" value="${esc(saved[0]||'Player 1')}" data-i="0">`,
+      chip(0,(G.pick||{})[0],false,'Choose your game piece'));
+    const open=G.guests.filter(g=>g.open);
+    open.forEach((g,gi)=>{
+      const idx=g.idx>=0?g.idx:gi+1;   /* display colour until the host assigns a seat */
+      row(PLAYER_COLORS[idx%PLAYER_COLORS.length],
+        `<span class="rname">${esc(g.name||('Player '+(idx+1)))} <span style="color:var(--dim);font-weight:400">· joined</span></span>`,
+        chip(idx,g.piece,true,"Chosen on that player's own phone"));
+    });
+    if(hint){hint.classList.remove('hidden');
+      hint.textContent=open.length
+        ?'Players in the room — you pick your own piece; everyone else picks on their own phone.'
+        :'Room is open — joiners appear here. Your piece chip sits next to your name.';}
+  }else{
+    /* guest view: the host runs the game; this phone edits only its own row */
+    row(PLAYER_COLORS[0],
+      `<span class="rname">Host <span style="color:var(--dim);font-weight:400">· runs the game</span></span>`,
+      chip(-1,null,true,'The host picks on their own phone'));
+    const nm=store.get('guestName','')||'You';
+    row(PLAYER_COLORS[1],
+      `<span class="rname">${esc(nm)} <span style="color:var(--dim);font-weight:400">· you</span></span>`,
+      chip(1,store.get('gpick',''),false,'Choose your game piece'));
+    if(hint){hint.classList.remove('hidden');
+      hint.textContent='You are in the room — other players appear on their own phones. Tap your piece chip to choose.';}
   }
 }
 /* v17.7 game-piece picker: one <dialog> serves both flows — a host tapping a
@@ -6564,6 +6658,8 @@ function choosePiece(k){
     store.set('gpick',k);
     try{if(G.gconn)G.gconn.send({type:'pick',piece:k});}catch(e){}
     const b=$('#guestPieceBtn');b.textContent=pieceEmoji(k);b.classList.add('set');
+    /* v17.13: refresh this phone's own roster row so the new piece shows there */
+    if(G.mode==='multi'&&G.playRole==='guest')buildRosterRows();
   }else{
     G.pick[ctx.seat|0]=k;store.set('picks',G.pick);refreshPieceChip(ctx.seat|0);
   }
@@ -6585,7 +6681,10 @@ function initLobby(){
   G.pick=(G.pick&&typeof G.pick==='object')?G.pick:(store.get('picks',{})||{});
   initPickDialog();
   $('#playerNames').addEventListener('click',e=>{
-    const b=e.target.closest('.piecebtn');if(!b)return;
+    const b=e.target.closest('.piecebtn');if(!b||b.disabled)return;
+    /* v17.13: a guest phone only ever opens its OWN picker — other seats are
+       read-only roster rows and their chips are disabled */
+    if(G.mode==='multi'&&G.playRole==='guest'){Audio_.click();guestPicker();return;}
     pickSheet(+b.dataset.seat);
   });
   let n=store.get('np',2);
@@ -6639,14 +6738,9 @@ function initLobby(){
   /* fully random by default: if no category has been typed in, pre-fill the
      six slots with a random draw so play needs zero typing */
   if([...$$('.cat-inputs input')].every(i=>!i.value.trim()))randomizeCats();
-  /* manual role override — auto-detection can misfire on some TV browsers */
-  const curRole=G.role;
-  $('#roleNow').textContent=curRole==='receiver'?'· now: TV screen':'· now: phone';
-  $('#roleSender').classList.toggle('on',curRole==='sender');
-  $('#roleReceiver').classList.toggle('on',curRole==='receiver');
-  const forceRole=r=>{store.set('role',r);const u=new URL(location.href);u.searchParams.set('role',r);location.href=u.toString();};
-  $('#roleSender').onclick=()=>{if(curRole!=='sender')forceRole('sender');};
-  $('#roleReceiver').onclick=()=>{if(curRole!=='receiver')forceRole('receiver');};
+  /* v17.13: the "This device" role card was removed — role auto-detection
+     (?role= URL params and TV-UA sniffing) still works, the manual override
+     buttons and their wiring are gone with it. */
   const openSettings=()=>{
     $('#receiverUrl').value=location.href.split('?')[0]+'?role=receiver';
     $('#dlgSettings').showModal();
@@ -6682,11 +6776,16 @@ function initLobby(){
     pm=m;store.set('pm',m);G.mode=m;
     $$('#segMode button').forEach(x=>x.classList.toggle('on',x.dataset.m===m));
     $('#roomBox').classList.toggle('hidden',m!=='multi');
+    /* v17.13: the player-count selector only makes sense for one-phone play —
+       multi-phone shows the live room roster instead */
+    const sp=$('#segPlayers');if(sp)sp.classList.toggle('hidden',m==='multi');
     if(m==='solo'){ /* leaving multi: tear down any room */
       if(G.host){try{G.host.destroy();}catch(e){}}
       G.host=null;G.room='';G.guests=[];G.playRole='';
       $('#roomHint').textContent='';
+      const rh=$('#rosterHint');if(rh)rh.classList.add('hidden');
     }
+    buildPlayerRows(+store.get('np',2));   /* v17.13: re-render rows for the new mode */
   };
   $$('#segMode button').forEach(b=>{
     b.classList.toggle('on',b.dataset.m===pm);
@@ -6694,12 +6793,17 @@ function initLobby(){
   });
   G.mode=pm;
   $('#roomBox').classList.toggle('hidden',pm!=='multi');
+  /* v17.13: a restored multi-phone session hides the count selector too */
+  {const sp0=$('#segPlayers');if(sp0)sp0.classList.toggle('hidden',pm==='multi');}
   $('#inpGuestName').value=store.get('guestName','');
   $('#inpGuestName').addEventListener('change',e=>store.set('guestName',e.target.value.trim().slice(0,14)));
   /* v17.7: the guest's own piece card — hidden until a successful room join */
   const gp=store.get('gpick','');
   if(PIECE_LIB.some(p=>p.k===gp)){$('#guestPieceBtn').textContent=pieceEmoji(gp);$('#guestPieceBtn').classList.add('set');}
   $('#guestPieceBtn').onclick=()=>{Audio_.click();guestPicker();};
+  /* v17.13: "Expand game to TV" at the bottom of the Play mode card — same cast
+     path as the in-game TV button (RemoteDisplay → Cast SDK → one-link WebRTC) */
+  $('#btnExpandTv').onclick=()=>{Audio_.click();doCast();};
   $('#btnCreateRoom').onclick=()=>{
     Audio_.click();
     const btn=$('#btnCreateRoom');btn.disabled=true;btn.textContent='Opening room…';
@@ -6731,6 +6835,8 @@ function initLobby(){
       toast('📱 Joined room '+code);
       /* v17.7: reveal this phone's own piece picker now that we're in the room */
       $('#guestPick').classList.remove('hidden');
+      /* v17.13: switch the Players card to the room roster (host + you) */
+      buildRosterRows();
     });
   };
 }
@@ -8210,6 +8316,7 @@ window.addEventListener('load',()=>{
   $('#appVer').textContent='v'+APP_VERSION;
   $('#tvVer').textContent='v'+APP_VERSION;
   const lv=$('#lobbyVer');if(lv)lv.textContent='Trivial v'+APP_VERSION;
+  fillDevInfo();   /* v17.13: "Phone: …" chip beside the version badge */
   if(G.role==='receiver'){
     rvKeepAlive();   /* v17.2 — keep the board rendering while the phone is used/locked */
     /* v17.9: RemoteDisplay mode — this page runs inside a Cast virtual display
