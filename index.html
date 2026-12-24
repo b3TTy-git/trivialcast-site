@@ -135,7 +135,9 @@ label.f{display:block;font-size:13px;color:var(--dim);margin:12px 0 6px}
 #board3d canvas{position:absolute;inset:0}
 #screen-controller::after{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
   background:linear-gradient(180deg,rgba(7,10,22,.10) 0%,rgba(7,10,22,.02) 34%,rgba(7,10,22,.14) 62%,rgba(7,10,22,.74) 88%,#0b0e1a 100%)}
-#ctl{position:relative;z-index:1;max-width:560px;width:100%;margin:0 auto;padding:12px 14px calc(150px + env(safe-area-inset-bottom))}
+/* v17.14: #ctl is a full-height flex column — topbar/turnbar stay pinned to the
+   top while the question cluster (margin-top:auto) sits at the bottom over the board */
+#ctl{position:relative;z-index:1;max-width:560px;width:100%;margin:0 auto;padding:12px 14px calc(150px + env(safe-area-inset-bottom));display:flex;flex-direction:column;min-height:100dvh}
 .topbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 2px}
 .topbar .title{font-weight:900;font-size:18px;letter-spacing:.5px;text-shadow:0 2px 10px rgba(0,0,0,.85),0 0 3px rgba(0,0,0,.9)}
 .topbar .title .ver{font-size:10px;font-weight:700;letter-spacing:.4px;opacity:.85;margin-left:7px;vertical-align:2px;
@@ -147,11 +149,22 @@ label.f{display:block;font-size:13px;color:var(--dim);margin:12px 0 6px}
   border-radius:14px;padding:10px 14px;margin-top:10px}
 .turnbar .dot{width:18px;height:18px;border-radius:50%}
 .turnbar b{font-size:15px}
-.turnbar .cat{margin-left:auto;font-size:12.5px;font-weight:800;padding:5px 10px;border-radius:999px;color:#0b0e1a}
-.timerwrap{display:flex;align-items:center;gap:14px;margin-top:12px}
-.ring{position:relative;width:74px;height:74px;flex:0 0 auto}
-.ring svg{transform:rotate(-90deg)}
-.ring .num{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:900}
+/* v17.14: centred category banner — shown at turn start and when a pawn lands
+   on its category space; auto-hides via JS */
+#catBanner{position:fixed;left:50%;top:36%;transform:translate(-50%,-50%) scale(.92);z-index:7;pointer-events:none;opacity:0;transition:opacity .28s ease,transform .28s ease;
+  font-size:24px;font-weight:900;letter-spacing:1.5px;text-align:center;padding:13px 28px;border-radius:18px;max-width:86vw;
+  background:rgba(9,12,28,.85);border:1px solid rgba(255,255,255,.25);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  text-shadow:0 2px 10px rgba(0,0,0,.85)}
+#catBanner.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+/* v17.14: horizontal timer bar above the answer choices (replaces the old ring).
+   #ringFg is now the fill div, #ringNum the centred countdown number. */
+.timerbar{position:relative;height:32px;border-radius:16px;background:#232b55;border:1px solid #2c3563;overflow:hidden;margin-top:12px}
+.timerbar .fill{position:absolute;left:0;top:0;bottom:0;width:100%;border-radius:16px;background:#00d2ff;transition:width .15s linear,background-color .3s}
+.timerbar .fill.warn{background:#ffa502}
+.timerbar .fill.danger{background:#ff4757}
+.timerbar .num{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:900;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.65)}
+/* v17.14: bottom cluster — question + timer + answers pushed to the screen bottom */
+.qcluster{margin-top:auto;width:100%}
 .qtext{background:var(--card);border:1px solid #2c3563;border-radius:14px;padding:14px;font-size:16.5px;line-height:1.45;margin-top:12px;min-height:56px}
 .answers{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
 .ans{border-radius:16px;padding:16px 12px;font-size:15.5px;font-weight:700;text-align:center;min-height:74px;
@@ -159,9 +172,11 @@ label.f{display:block;font-size:13px;color:var(--dim);margin:12px 0 6px}
   display:flex;align-items:center;justify-content:center;transition:transform .08s}
 .ans:active{transform:scale(.96)}
 .ans .k{display:block;font-size:11px;color:var(--dim);margin-bottom:4px;letter-spacing:1px}
-.ans.good{border-color:var(--good);background:linear-gradient(180deg,rgba(46,213,115,.25),rgba(46,213,115,.08));box-shadow:0 0 18px rgba(46,213,115,.3)}
-.ans.bad{border-color:var(--bad);background:linear-gradient(180deg,rgba(255,71,87,.25),rgba(255,71,87,.08))}
-.ans.dim{opacity:.45}
+/* v17.14: picked answers stay OPAQUE — the tints are composited over the card
+   colours (#1a2142 / #232b55) instead of translucent gradients, so the board
+   no longer shines through after picking */
+.ans.good{border-color:var(--good);background:linear-gradient(180deg,#1f4e4e,#243d58);box-shadow:0 0 18px rgba(46,213,115,.3)}
+.ans.bad{border-color:var(--bad);background:linear-gradient(180deg,#532a47,#392e55)}
 .ans .lbl{display:flex;flex-direction:column;align-items:center}
 /* scoreboard = fixed bar pinned to the bottom of the screen (fills as slices are won) */
 .scoreboard{position:fixed;left:0;right:0;bottom:0;z-index:6;margin:0;
@@ -221,9 +236,9 @@ label.f{display:block;font-size:13px;color:var(--dim);margin:12px 0 6px}
 .tvOpt{background:rgba(16,21,44,.82);border:1px solid #2c3563;border-radius:1.6vmin;padding:1.8vmin 2vmin;
   font-size:2.5vmin;font-weight:700;text-align:center;min-height:7vmin;display:flex;align-items:center;justify-content:center;line-height:1.25}
 .tvOpt .k{color:var(--dim);margin-right:1vmin;font-size:2vmin}
-.tvOpt.good{border-color:var(--good);background:rgba(46,213,115,.22);box-shadow:0 0 3vmin rgba(46,213,115,.35)}
-.tvOpt.bad{border-color:var(--bad);background:rgba(255,71,87,.22)}
-.tvOpt.dim{opacity:.4}
+/* v17.14: opaque gradients — mirrors the receiver .opt.good/.bad treatment */
+.tvOpt.good{border-color:var(--good);background:linear-gradient(180deg,#1f4e4e,#243d58);box-shadow:0 0 3vmin rgba(46,213,115,.35)}
+.tvOpt.bad{border-color:var(--bad);background:linear-gradient(180deg,#532a47,#392e55)}
 #tvWinner{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
   background:rgba(6,9,20,.82);backdrop-filter:blur(8px);text-align:center;z-index:5}
 #tvWinner h1{font-size:9vmin;font-weight:900;background:linear-gradient(90deg,#ffd166,#ff9f43,#00d2ff);
@@ -457,26 +472,26 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
     <div class="turnbar">
       <span class="dot" id="turnDot"></span>
       <b id="turnName">—</b>
-      <span class="cat" id="turnCat">—</span>
     </div>
 
-    <div class="timerwrap">
-      <div class="ring">
-        <svg width="74" height="74">
-          <circle cx="37" cy="37" r="32" stroke="#232b55" stroke-width="7" fill="none"/>
-          <circle id="ringFg" cx="37" cy="37" r="32" stroke="#00d2ff" stroke-width="7" fill="none"
-                  stroke-linecap="round" stroke-dasharray="201" stroke-dashoffset="0"/>
-        </svg>
+    <!-- v17.14: centred category banner (replaces the old #turnCat chip) -->
+    <div id="catBanner"></div>
+
+    <!-- v17.14: question cluster pinned to the bottom so the board stays visible -->
+    <div class="qcluster">
+      <div class="qtext" id="qText">Get ready…</div>
+
+      <div class="timerbar hidden" id="timerBar">
+        <div class="fill" id="ringFg"></div>
         <div class="num" id="ringNum">60</div>
       </div>
-      <div class="qtext" id="qText">Get ready…</div>
+
+      <div class="answers" id="answers"></div>
+
+      <div class="waitmsg hidden" id="waitMsg"></div>
+
+      <button class="btn big hidden" id="btnNext">Next turn ➜</button>
     </div>
-
-    <div class="answers" id="answers"></div>
-
-    <div class="waitmsg hidden" id="waitMsg"></div>
-
-    <button class="btn big hidden" id="btnNext">Next turn ➜</button>
 
     <div class="scoreboard" id="scoreboard"></div>
   </div>
@@ -660,7 +675,7 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
 <script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
 <script>
 'use strict';
-const APP_VERSION='17.13'; /* keep in sync with build.gradle versionName + sw.js CACHE */
+const APP_VERSION='17.14'; /* keep in sync with build.gradle versionName + sw.js CACHE */
 /* v17.13: friendly device name for the lobby info chip, parsed from the user
    agent. Android Chrome's UA-reduction can hide the real model behind a
    single-letter placeholder — fillDevInfo() then upgrades the label from
@@ -4472,6 +4487,7 @@ class Board3D{
     this.spaceMeshes=[];
     this.confetti=[];
     this.shakeT=0; this.focus=null; this.orbitA=rnd(0,6.28);
+    this._fzoom=0; this._fzoomT=0;   /* v17.14: post-roll focus-zoom strength (eased) */
     this.parts=[];this.pMax=1500;this.pCount=0;this.fwQueue=[];this.dustA=0;this.goalEmit=0;
     this.danger=false;this.dangerEmit=0;this.vortexT=0;this.vortexA=0;
     /* v17.10 graphics state (populated by _build / applyGfx) */
@@ -4807,6 +4823,10 @@ class Board3D{
     if(this.goalLight&&colorHex)this.goalLight.color.set(colorHex);
   }
   focusOn(id){this.focus=id;}
+  /* v17.14: post-roll camera zoom — pulls the camera in tight on the focused
+     pawn while it travels, then eases back out when focusZoomOff() is called */
+  focusZoomOn(id){this.focus=id;this._fzoomT=1;}
+  focusZoomOff(){this._fzoomT=0;}
   /* ================= v17.10 graphics options =================
      Every _applyXxx is idempotent and safe to call at any time — the TV
      receiver constructs its Board3D BEFORE the first 'init' arrives, then
@@ -5198,10 +5218,16 @@ class Board3D{
     /* steeper, near top-down orbit so the board reads like the classic printed board */
     let cx=Math.cos(this.orbitA)*15.5*af,cz=Math.sin(this.orbitA)*15.5*af,cy=23.5*af;
     let lx=0,ly=0.6,lz=0;
+    /* v17.14: ease the focus-zoom strength toward its target, then use it to
+       pull the camera in on the focused pawn (bigger look-at share, shorter
+       radius, lower height). fz=0 reproduces the pre-v17.14 focus behaviour. */
+    this._fzoom+=((this._fzoomT||0)-this._fzoom)*Math.min(1,dt*2.2);
     if(this.focus!=null&&this.pawns.has(this.focus)){
       const p=this.pawns.get(this.focus).group.position;
-      lx=p.x*0.25;ly=0.8;lz=p.z*0.25;
-      cx=p.x*0.25+Math.cos(this.orbitA)*17*af;cz=p.z*0.25+Math.sin(this.orbitA)*17*af;cy=23.5*af;
+      const fz=this._fzoom,k=0.25+0.5*fz;
+      lx=p.x*k;ly=0.8;lz=p.z*k;
+      const rad=(17-7*fz)*af,hgt=(23.5-10*fz)*af;
+      cx=p.x*k+Math.cos(this.orbitA)*rad;cz=p.z*k+Math.sin(this.orbitA)*rad;cy=hgt;
     }
     if(this.shakeT>0){this.shakeT-=dt;
       cx+=rnd(-0.14,0.14);cy+=rnd(-0.1,0.1);cz+=rnd(-0.14,0.14);}
@@ -5894,7 +5920,7 @@ const QC=30;                       /* questions per category — when a category
                                       questions run out, 30 fresh ones are generated
                                       on the spot (with a "please wait" screen) */
 const SLICES=5;                    /* correct answers needed per colour to unlock THE FINALS */
-const TCirc=2*Math.PI*32, TVCirc=2*Math.PI*44;
+const TVCirc=2*Math.PI*44; /* v17.14: controller ring replaced by a bar — only the TV ring keeps a circumference */
 const G={
   /* one link, zero setup: the page decides its own role.
      ?role=receiver / ?role=sender still force a role (used by old casts and
@@ -5918,6 +5944,40 @@ const G={
   b3d:null, r3d:null
 };
 function catColor(i){if(i==null||i<0)return '#ffd166';return G.catColors[i]||CAT_COLORS[i%CAT_COLORS.length];}
+/* v17.14: centred category banner — shown at turn start / when a pawn lands on
+   its category; replaces the old #turnCat chip in the turnbar */
+let _catBannerT=null;
+function showCatBanner(text,color,ms){
+  const el=$('#catBanner');if(!el)return;
+  el.textContent=text;
+  el.style.color=color||'#ffd166';
+  el.classList.add('show');
+  clearTimeout(_catBannerT);
+  _catBannerT=setTimeout(()=>el.classList.remove('show'),ms||2400);
+}
+/* v17.14: timer-bar helpers — reset to full/'60' and show at turn start,
+   hide on reveal / between-turn screens */
+function timerShow(){
+  const bar=$('#timerBar');if(!bar)return;
+  bar.classList.remove('hidden');
+  const fg=$('#ringFg');if(fg){fg.style.width='100%';fg.classList.remove('warn','danger');}
+  const n=$('#ringNum');if(n)n.textContent='60';
+}
+function timerHide(){
+  const bar=$('#timerBar');if(bar)bar.classList.add('hidden');
+}
+/* v17.14: fun-fact suffix for reveal messages — mirrors the TV's #tvFact line.
+   Facts stay English by design (the translation layer never touches them). */
+function factLine(q){return q&&q.fact?`<br><span style="color:var(--dim)">💡 ${esc(q.fact)}</span>`:'';}
+/* v17.14: after a correct answer moves a pawn, announce the category of the
+   space it landed on — ring sections are 10 spaces and section k carries
+   cats[k], same mapping the board tiles use */
+function landedCatBanner(to){
+  if(to>=GOAL)return;                    /* GOAL announces itself via the finals banner */
+  const cats=G.cats||[];if(!cats.length)return;
+  const name=cats[Math.floor(to/10)%cats.length];
+  showCatBanner('📍 '+name,catColor(cats.indexOf(name)));
+}
 
 /* ---------------- sender: cast wiring ---------------- */
 let castCtx=null,castSession=null,castBus=null,castReady=false;
@@ -6455,8 +6515,7 @@ function guestHandle(d){
       if(G.b3d&&G.b3d.setDanger)G.b3d.setDanger(false);
       $('#turnDot').style.background=p?p.color:'#8395a7';
       $('#turnName').textContent=p?p.name:'—';
-      $('#turnCat').textContent=d.cat;
-      $('#turnCat').style.color=d.catColor||'#00d2ff';
+      showCatBanner(d.cat,d.catColor||'#00d2ff');
       $('#btnNext').classList.add('hidden');
       const wm=$('#waitMsg'),ans=$('#answers');
       ans.innerHTML='';ans.classList.remove('locked');
@@ -6468,7 +6527,7 @@ function guestHandle(d){
           const b=document.createElement('button');b.className='ans';b.textContent=opt;
           b.onclick=()=>pickAnswer(i);ans.appendChild(b);
         });
-        $('#ringNum').textContent='60';
+        timerShow();
         if(G.b3d&&G.b3d.focusOn)G.b3d.focusOn(d.playerIdx);
         if(p)armSwipeThrow(p);
         G.timerInt=setInterval(timerTick,150);
@@ -6476,6 +6535,7 @@ function guestHandle(d){
       }else{
         /* somebody else's turn — lightweight wait screen, no question UI */
         $('#qText').textContent='Get ready…';
+        timerHide();
         wm.classList.remove('hidden');
         wm.innerHTML=`<div class="spin" style="margin:0 auto 10px"></div>Waiting for <b style="color:${p?p.color:'#fff'}">${esc(p?p.name:'the host')}</b> to answer…`;
         if(G.b3d&&G.b3d.focusOn)G.b3d.focusOn(d.playerIdx);
@@ -6499,7 +6559,7 @@ function guestHandle(d){
       return;
     }
     case 'reveal':{
-      clearInterval(G.timerInt);
+      clearInterval(G.timerInt);timerHide();
       if(G.b3d&&G.b3d.setDanger)G.b3d.setDanger(false);
       G.phase='reveal';
       const q=(G.current&&G.current.q)||d.q;
@@ -6509,11 +6569,11 @@ function guestHandle(d){
       const wm=$('#waitMsg');wm.classList.remove('hidden');
       if(d.correct){
         Audio_.correct();
-        wm.innerHTML=`<span style="color:var(--good);font-weight:800">✔ Correct!</span>${q&&q.fact?' '+esc(q.fact):''}`;
+        wm.innerHTML=`<span style="color:var(--good);font-weight:800">✔ Correct!</span>${factLine(q)}`;
       }else{
         Audio_.wrong();
         if(G.b3d&&G.b3d.shake)G.b3d.shake();
-        wm.innerHTML=`<span style="color:var(--bad);font-weight:800">✘ ${d.choice<0?"Time's up!":'Not quite.'}</span> The answer was <b>${esc(qt?qt.options[qt.answer]:'')}</b>.`;
+        wm.innerHTML=`<span style="color:var(--bad);font-weight:800">✘ ${d.choice<0?"Time's up!":'Not quite.'}</span> The answer was <b>${esc(qt?qt.options[qt.answer]:'')}</b>.${factLine(q)}`;
       }
       showNext();
       G.guestChoice=null;
@@ -6522,7 +6582,14 @@ function guestHandle(d){
     case 'move':{
       const pl=(G.players||[]).find(x=>x.id===d.playerIdx);
       if(pl){pl.pos=d.to;if(d.wedges)pl.wedges=d.wedges;if(d.score!=null)pl.score=d.score;}
-      if(G.b3d&&G.b3d.movePawn)G.b3d.movePawn(d.playerIdx,d.to,()=>{});
+      /* v17.14: mirror the host's post-roll camera zoom + landing banner */
+      if(G.b3d&&G.b3d.movePawn){
+        if(G.b3d.focusZoomOn)G.b3d.focusZoomOn(d.playerIdx);
+        G.b3d.movePawn(d.playerIdx,d.to,()=>{
+          landedCatBanner(d.to);
+          setTimeout(()=>{if(G.b3d&&G.b3d.focusZoomOff)G.b3d.focusZoomOff();},1400);
+        });
+      }
       renderScoreboard();
       return;
     }
@@ -7010,7 +7077,7 @@ function stub3D(){
     addPlayer(id){this.pawns.set(id,{group:{userData:{idx:0},position:{set(){}}}});},
     clearPlayers(){this.pawns.clear();},
     movePawn(id,to,done){const pw=this.pawns.get(id);if(pw)pw.group.userData.idx=to;if(done)done();},
-    focusOn:noop,pulse:noop,shake:noop,setCatTint:noop,confettiBurst:noop,fireworks:noop,burst:noop,ring:noop,winVortex:noop,setDanger:noop,dispose:noop
+    focusOn:noop,focusZoomOn:noop,focusZoomOff:noop,pulse:noop,shake:noop,setCatTint:noop,confettiBurst:noop,fireworks:noop,burst:noop,ring:noop,winVortex:noop,setDanger:noop,dispose:noop
   };
 }
 
@@ -7081,8 +7148,7 @@ async function nextTurn(){
   /* controller UI */
   $('#turnDot').style.background=p.color;
   $('#turnName').textContent=p.name;
-  $('#turnCat').textContent=cat;
-  $('#turnCat').style.color=catColor(ci);
+  showCatBanner(cat,catColor(ci));   /* v17.14: category flashes as a banner instead of a static label */
   $('#qText').textContent=(G.current.qTr||q).q;
   $('#waitMsg').classList.add('hidden');
   $('#btnNext').classList.add('hidden');
@@ -7091,7 +7157,7 @@ async function nextTurn(){
     const b=document.createElement('button');b.className='ans';b.textContent=opt;
     b.onclick=()=>pickAnswer(i);ans.appendChild(b);
   });
-  $('#ringNum').textContent='60';
+  timerShow();   /* v17.14: bar timer starts full at turn start */
   G.b3d.focusOn(p.id);
   /* roll the dice BEFORE the question appears; the player then SWIPES the screen
      to throw it, and if the answer is correct that same roll moves the pawn */
@@ -7178,9 +7244,15 @@ function sendTurnPacket(){
 function timerTick(){
   const left=G.deadline-Date.now();
   const s=Math.max(0,Math.ceil(left/1000));
-  $('#ringNum').textContent=s;
-  $('#ringFg').style.strokeDashoffset=TCirc*(1-clamp(left/60000,0,1));
-  $('#ringFg').style.stroke=s<=10?'#ff4757':s<=20?'#ffa502':'#00d2ff';
+  /* v17.14: the controller timer is a horizontal bar — width shrinks with time
+     left; warn/danger classes recolour the fill (default #00d2ff) */
+  const fg=$('#ringFg');
+  if(fg){
+    fg.style.width=(clamp(left/60000,0,1)*100)+'%';
+    fg.classList.toggle('warn',s<=20&&s>10);
+    fg.classList.toggle('danger',s<=10);
+  }
+  const n=$('#ringNum');if(n)n.textContent=s;
   if(s<=10&&s!==G.lastTick&&s>0){G.lastTick=s;Audio_.tick();G.b3d.setDanger(true);}
   if(left<=0)timeUp();
 }
@@ -7542,19 +7614,42 @@ function dt3Physics(dt,now){
     dt3BeginSettle();                                  /* hard time limit */
   }
 }
+/* v17.14: explicit settle pose per die value. The old settle only aligned the
+   face normal (setFromUnitVectors), leaving the twist around it random — pips
+   could land sideways or upside-down. Each value now gets a full target
+   quaternion: face normal → tilted camera-facing direction, AND the face's
+   pip-layout "up" axis → world +Y, so the result is always upright and
+   readable (matches the CSS-cube DT_POSE convention). The up-axis choice per
+   value follows dt3BuildDie's tangent rule (ax/ti) and each layout's natural
+   reading: six = vertical columns, two/three/five = diagonal preserved,
+   one/four = orientation-free. */
+const DT3_SETTLE_UP={1:0,2:1,3:1,4:1,5:1,6:1};   /* pip axis index used as "up" per value */
+function dt3SettleQuat(val){
+  const n=new THREE.Vector3().fromArray(DT3_FACE[val]||DT3_FACE[1]);
+  const ax=n.x?0:n.y?1:2;                          /* face axis — same rule as dt3BuildDie */
+  const ti=ax===0?[2,1]:ax===1?[0,2]:[0,1];        /* pip tangent axes (u→ti[0], v→ti[1]) */
+  const upAxis=DT3_SETTLE_UP[val]||1;
+  /* local right-handed frame: e1=pip-up axis, e3=face normal, e2=e3×e1 */
+  const e3=n.clone();
+  const e1=new THREE.Vector3().fromArray([0,0,0]);e1.setComponent(ti[upAxis],1);
+  const e2=new THREE.Vector3().crossVectors(e3,e1);
+  /* world right-handed frame: f1=screen-up projected into the face plane,
+     f3=camera-facing direction (kept tilted like the old settle), f2=f3×f1 */
+  const f3=new THREE.Vector3(0,0.3,1).normalize();
+  const f1=new THREE.Vector3(0,1,0).addScaledVector(f3,-f3.y).normalize();
+  const f2=new THREE.Vector3().crossVectors(f3,f1);
+  /* q maps the local frame onto the world frame */
+  const qW=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(f1,f2,f3));
+  const qL=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(e1,e2,e3));
+  return qW.multiply(qL.invert());
+}
 /* glide + slerp onto the rolled face, then show the result message */
 function dt3BeginSettle(){
   const A=dtArea(),s=dt3Scale();
-  const n=new THREE.Vector3().fromArray(DT3_FACE[DT3.roll]||DT3_FACE[1]);
-  /* smallest correction that brings the rolled face to a tilted camera-facing
-     direction, so the result is always readable on the big screen */
-  const cur=n.clone().applyQuaternion(DT3.die.quaternion);
-  const tgt=new THREE.Vector3(0,0.3,1).normalize();
-  const dq=new THREE.Quaternion().setFromUnitVectors(cur,tgt);
   DT3.settle={
     t0:performance.now(),life:480,
     q0:DT3.die.quaternion.clone(),
-    q1:dq.multiply(DT3.die.quaternion.clone()),
+    q1:dt3SettleQuat(DT3.roll||1),
     p0:DT3.die.position.clone(),
     p1:new THREE.Vector3(dt3Wx(A.W/2),dt3Wy(A.top+(A.bot-A.top)*0.56)+DT3_HALF*0.2,0)
   };
@@ -7719,7 +7814,7 @@ function pickAnswer(i){
     return;
   }
   const inFinals=G.phase==='finals';
-  G.phase='reveal';clearInterval(G.timerInt);G.b3d.setDanger(false);
+  G.phase='reveal';clearInterval(G.timerInt);G.b3d.setDanger(false);timerHide();   /* v17.14 */
   const q=G.current.q,p=G.current.p;
   const correct=i===q.answer;
   lockAnswers();markAnswers(i,correct);
@@ -7730,7 +7825,7 @@ function pickAnswer(i){
     if(inFinals){
       G.finals.got++;p.score+=100;
       if(G.finals.got>=G.finals.need){winMatch(p);return;}
-      wm.innerHTML=`<span style="color:var(--good);font-weight:800">✔ Correct!</span> Finals cleared ${G.finals.got} of ${G.finals.need}. One more step to legend…`;
+      wm.innerHTML=`<span style="color:var(--good);font-weight:800">✔ Correct!</span> Finals cleared ${G.finals.got} of ${G.finals.need}. One more step to legend…${factLine(q)}`;
       G.finals.awaitNext=true;showNext('Next finals question ➜');
       renderScoreboard();
       return;
@@ -7750,27 +7845,32 @@ function pickAnswer(i){
     }
     p.pos=Math.min(GOAL,target);
     const to=p.pos;
+    /* v17.14: zoom the camera in on the travelling pawn, announce the category
+       of the space it lands on, then ease back out */
+    if(G.b3d.focusZoomOn)G.b3d.focusZoomOn(p.id);
     G.b3d.movePawn(p.id,to,()=>{
       if(to>=GOAL&&catsUnlocked(p))enterFinals(p);
+      landedCatBanner(to);
+      setTimeout(()=>{if(G.b3d&&G.b3d.focusZoomOff)G.b3d.focusZoomOff();},1400);
     });
     G.b3d.pulse(from+1,p.color);
     {const vp=spacePos(to);
      G.b3d.burst({x:vp.x,y:0.3,z:vp.z},{n:70,colors:[p.color,0xffd166,0xffffff],speed:2.6,up:2.6,life:1.3});
      G.b3d.ring({x:vp.x,y:0.25,z:vp.z},{n:26,colors:[p.color,0xffd166],speed:2.4});}
     castSend({type:'move',playerIdx:p.id,from,to,wedges:p.wedges,score:p.score});
-    wm.innerHTML=`<span style="color:var(--good);font-weight:800">✔ Correct!</span> ${esc(p.name)} rolled a <b>${roll}</b> and grabbed a <b style="color:${catColor(G.current.ci)}">${esc(cat)}</b> slice.${lockedMsg}`;
+    wm.innerHTML=`<span style="color:var(--good);font-weight:800">✔ Correct!</span> ${esc(p.name)} rolled a <b>${roll}</b> and grabbed a <b style="color:${catColor(G.current.ci)}">${esc(cat)}</b> slice.${lockedMsg}${factLine(q)}`;
     if(to<GOAL||!catsUnlocked(p))showNext();
   }else{
     if(inFinals){
       Audio_.wrong();G.b3d.shake();
       G.finals.pending=p.id;G.finals.qs=[];G.finals.got=0;
-      wm.innerHTML=`<span style="color:var(--bad);font-weight:800">✘ Not quite.</span> The finals set resets — ${esc(p.name)} will face a fresh set of 3 on their next turn.`;
+      wm.innerHTML=`<span style="color:var(--bad);font-weight:800">✘ Not quite.</span> The finals set resets — ${esc(p.name)} will face a fresh set of 3 on their next turn.${factLine(q)}`;
       showNext();
     }else{
       Audio_.wrong();G.b3d.shake();
       {const vp=spacePos(p.pos);
        G.b3d.burst({x:vp.x,y:0.35,z:vp.z},{n:34,colors:[0x8395a7,0x576574],speed:1.1,up:0.7,life:0.9,grav:1.6});}
-      wm.innerHTML=`<span style="color:var(--bad);font-weight:800">✘ Not quite.</span> The answer was <b>${esc(((G.current.qTr||q).options)[q.answer])}</b>.`;
+      wm.innerHTML=`<span style="color:var(--bad);font-weight:800">✘ Not quite.</span> The answer was <b>${esc(((G.current.qTr||q).options)[q.answer])}</b>.${factLine(q)}`;
       showNext();
     }
   }
@@ -7779,7 +7879,7 @@ function pickAnswer(i){
 function timeUp(){
   if(G.phase!=='question'&&G.phase!=='finals')return;
   const inFinals=G.phase==='finals';
-  G.phase='reveal';clearInterval(G.timerInt);G.b3d.setDanger(false);
+  G.phase='reveal';clearInterval(G.timerInt);G.b3d.setDanger(false);timerHide();   /* v17.14 */
   Audio_.gong();G.b3d.shake();
   {const vp=spacePos(G.current.p.pos);
    G.b3d.burst({x:vp.x,y:0.4,z:vp.z},{n:40,colors:[0x576574,0x8395a7,0xc8d6e5],speed:1.3,up:0.9,life:1.0,grav:1.4});}
@@ -7787,9 +7887,9 @@ function timeUp(){
   const wm=$('#waitMsg');wm.classList.remove('hidden');
   if(inFinals){
     G.finals.pending=G.current.p.id;G.finals.qs=[];G.finals.got=0;
-    wm.innerHTML=`<span style="color:var(--warn);font-weight:800">⏰ Time's up!</span> The finals set resets — a fresh set of 3 awaits on the next turn.`;
+    wm.innerHTML=`<span style="color:var(--warn);font-weight:800">⏰ Time's up!</span> The finals set resets — a fresh set of 3 awaits on the next turn.${factLine(G.current.q)}`;
   }else{
-    wm.innerHTML=`<span style="color:var(--warn);font-weight:800">⏰ Time's up!</span> The answer was <b>${esc(((G.current.qTr||G.current.q).options)[G.current.q.answer])}</b>.`;
+    wm.innerHTML=`<span style="color:var(--warn);font-weight:800">⏰ Time's up!</span> The answer was <b>${esc(((G.current.qTr||G.current.q).options)[G.current.q.answer])}</b>.${factLine(G.current.q)}`;
   }
   castSend({type:'reveal',choice:-1,correct:false,q:G.current.q});
   renderScoreboard();showNext();
@@ -7863,8 +7963,7 @@ async function startFinals(p){
   $('#btnNext').classList.add('hidden');
   $('#turnDot').style.background=p.color;
   $('#turnName').textContent=p.name;
-  $('#turnCat').textContent='🏆 THE FINALS';
-  $('#turnCat').style.color='#ffd166';
+  showCatBanner('🏆 THE FINALS','#ffd166');   /* v17.14 */
   if(!G.finals.qs.length)G.finals.qs=await getFinalsSet();
   askFinalsQ();
 }
@@ -7881,8 +7980,7 @@ function askFinalsQ(){
   G.b3d.setDanger(false);
   $('#turnDot').style.background=p.color;
   $('#turnName').textContent=p.name;
-  $('#turnCat').textContent='🏆 THE FINALS';
-  $('#turnCat').style.color='#ffd166';
+  showCatBanner('🏆 THE FINALS','#ffd166');   /* v17.14 */
   $('#qText').textContent=(G.current.qTr||q).q;
   $('#waitMsg').classList.add('hidden');
   $('#btnNext').classList.add('hidden');
@@ -7891,7 +7989,7 @@ function askFinalsQ(){
     const b=document.createElement('button');b.className='ans';b.textContent=opt;
     b.onclick=()=>pickAnswer(i);ans.appendChild(b);
   });
-  $('#ringNum').textContent='60';
+  timerShow();   /* v17.14: bar timer starts full at turn start */
   G.b3d.focusOn(p.id);
   G.timerInt=setInterval(timerTick,150);
   sendTurnPacket();
@@ -8045,8 +8143,11 @@ function initReceiver(){
     #tvOpts .opt{background:rgba(16,21,46,.88);border:2px solid #2c3563;border-radius:14px;
       padding:1.6vh 1.4vw;font-size:clamp(14px,1.9vw,28px);font-weight:600;text-align:center;
       transition:all .25s}
-    #tvOpts .opt.good{border-color:#2ed573;background:rgba(46,213,115,.18);box-shadow:0 0 30px rgba(46,213,115,.35)}
-    #tvOpts .opt.bad{border-color:#ff4757;background:rgba(255,71,87,.16)}
+    /* v17.14: opaque gradients (same treatment as the phone's .ans.good/.bad) —
+       the old thin translucent tints replaced the card background and made the
+       revealed answer look washed-out on the big screen */
+    #tvOpts .opt.good{border-color:#2ed573;background:linear-gradient(180deg,#1f4e4e,#243d58);box-shadow:0 0 30px rgba(46,213,115,.35)}
+    #tvOpts .opt.bad{border-color:#ff4757;background:linear-gradient(180deg,#532a47,#392e55)}
     #tvWinner{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;
       background:radial-gradient(900px 600px at 50% 40%,rgba(255,209,102,.16),rgba(7,10,22,.88));text-align:center}
     #tvWinner h1{font-size:clamp(34px,7vw,110px);font-weight:900;letter-spacing:2px;
