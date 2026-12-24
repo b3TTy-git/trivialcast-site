@@ -1,6 +1,6 @@
 {
-  "name": "TrivialCast — Trivia on the Big Screen",
-  "short_name": "TrivialCast",
+  "name": "Trivial — Trivia on the Big Screen",
+  "short_name": "Trivial",
   "description": "Trivial-Pursuit-style party trivia: phone controller, 3D game board cast to your TV.",
   "start_url": "./index.html",
   "scope": "./",

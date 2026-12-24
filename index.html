@@ -7,10 +7,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="TrivialCast">
+<meta name="apple-mobile-web-app-title" content="Trivial">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>TrivialCast — Trivia on the Big Screen</title>
+<title>Trivial — Trivia on the Big Screen</title>
 <style>
 /* ============================================================
    TRIVIALCAST — styles
@@ -41,6 +41,10 @@ input:focus,select:focus{border-color:var(--accent)}
   filter:drop-shadow(0 4px 18px rgba(124,92,255,.45));}
 .logo.small{font-size:28px;margin-top:2vh}
 .tagline{color:var(--dim);text-align:center;margin-top:6px;font-size:15px}
+/* v17.10: clearly visible build tag on the lobby — the old .ver spans were
+   too faint (opacity .4) and the lobby had none at all */
+.verchip{display:inline-block;margin-top:14px;font-size:12.5px;font-weight:700;letter-spacing:.6px;
+  color:#aab4e8;background:rgba(30,38,74,.78);border:1px solid #3a4580;border-radius:999px;padding:5px 14px}
 .card{background:linear-gradient(180deg,var(--card),var(--card2));border:1px solid #2c3563;border-radius:var(--r);
   padding:18px;width:100%;max-width:480px;margin-top:16px;box-shadow:0 12px 40px rgba(0,0,0,.35)}
 .card h3{font-size:15px;text-transform:uppercase;letter-spacing:1.5px;color:var(--dim);margin-bottom:12px}
@@ -59,6 +63,20 @@ label.f{display:block;font-size:13px;color:var(--dim);margin:12px 0 6px}
 .seg button.on{background:linear-gradient(135deg,var(--accent),#5a3df0);color:#fff}
 .help{font-size:12.5px;color:var(--dim);line-height:1.5;margin-top:10px}
 .help a{color:var(--accent2)}
+/* v17.10: settings dialog sections + toggle switches */
+.setsec{margin-top:14px;padding-top:12px;border-top:1px solid #2c3563}
+.setsec h4{font-size:13px;text-transform:uppercase;letter-spacing:1.2px;color:var(--dim);margin-bottom:6px}
+.setsec summary{cursor:pointer;font-size:14.5px;font-weight:700;padding:9px 0;color:var(--ink);list-style:none}
+.setsec summary::before{content:'▸ ';color:var(--accent2)}
+.setsec details[open] summary::before{content:'▾ '}
+.srow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid rgba(44,53,99,.5)}
+.srow:last-of-type{border-bottom:none}
+.srow .sl{font-size:14.5px;font-weight:600}
+.srow .sh{font-size:12px;color:var(--dim);margin-top:2px;line-height:1.35}
+.sw{position:relative;width:52px;height:28px;flex:0 0 auto;border-radius:999px;background:var(--bg2);border:1px solid #2c3563;transition:background .15s,border-color .15s;padding:0}
+.sw::after{content:'';position:absolute;top:2px;left:2px;width:22px;height:22px;border-radius:50%;background:#8395a7;transition:left .15s,background .15s}
+.sw.on{background:linear-gradient(135deg,var(--accent),#5a3df0);border-color:var(--accent)}
+.sw.on::after{left:26px;background:#fff}
 .cat-inputs input{margin-bottom:10px}
 .prow{display:flex;align-items:center;gap:10px;margin-bottom:10px}
 .prow .dot{width:26px;height:26px;border-radius:50%;flex:0 0 auto;box-shadow:0 0 12px currentColor}
@@ -101,7 +119,8 @@ label.f{display:block;font-size:13px;color:var(--dim);margin:12px 0 6px}
 #ctl{position:relative;z-index:1;max-width:560px;width:100%;margin:0 auto;padding:12px 14px calc(150px + env(safe-area-inset-bottom))}
 .topbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 2px}
 .topbar .title{font-weight:900;font-size:18px;letter-spacing:.5px;text-shadow:0 2px 10px rgba(0,0,0,.85),0 0 3px rgba(0,0,0,.9)}
-.topbar .title .ver{font-size:10px;font-weight:600;letter-spacing:.4px;opacity:.4;margin-left:7px;vertical-align:2px}
+.topbar .title .ver{font-size:10px;font-weight:700;letter-spacing:.4px;opacity:.85;margin-left:7px;vertical-align:2px;
+  background:rgba(255,255,255,.09);border-radius:6px;padding:1px 5px}
 .iconbtn{width:42px;height:42px;border-radius:12px;background:var(--card);border:1px solid #2c3563;
   display:flex;align-items:center;justify-content:center;font-size:19px}
 .iconbtn.on{border-color:var(--accent2);box-shadow:0 0 14px rgba(0,210,255,.35);color:var(--accent2)}
@@ -164,7 +183,8 @@ label.f{display:block;font-size:13px;color:var(--dim);margin:12px 0 6px}
 #tvHud{position:absolute;inset:0;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;padding:2.2vmin}
 #tvTop{display:flex;justify-content:space-between;align-items:flex-start;gap:2vmin}
 #tvTitle{font-size:3.2vmin;font-weight:900;letter-spacing:.15em;color:var(--gold);text-shadow:0 0 18px rgba(255,209,102,.5)}
-#tvTitle .ver{font-size:1.5vmin;font-weight:600;letter-spacing:.08em;opacity:.4;margin-left:1.2vmin;vertical-align:.6vmin}
+#tvTitle .ver{font-size:1.5vmin;font-weight:700;letter-spacing:.08em;opacity:.85;margin-left:1.2vmin;vertical-align:.6vmin;
+  background:rgba(255,255,255,.09);border-radius:.6vmin;padding:.2vmin .8vmin}
 #tvScore{display:flex;gap:1.2vmin}
 .chip{display:flex;align-items:center;gap:.8vmin;background:rgba(10,14,30,.72);border:1px solid #2c3563;
   border-radius:999px;padding:.8vmin 1.6vmin;font-size:1.9vmin;font-weight:700;backdrop-filter:blur(6px)}
@@ -225,6 +245,10 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
 #diceThrow.flying #dtPrompt{display:none}
 #dtScene{position:absolute;left:0;top:0;width:104px;height:104px;perspective:900px;will-change:transform}
 #dtCube{position:absolute;inset:0;transform-style:preserve-3d;will-change:transform}
+/* v17.10: the real 3D dice canvas (Three.js) — only shown when .d3 is active */
+#dtCanvas{position:absolute;inset:0;width:100%;height:100%;display:none}
+#diceThrow.d3 #dtCanvas{display:block}
+#diceThrow.d3 #dtScene{display:none}
 .dtFace{position:absolute;inset:0;box-sizing:border-box;border-radius:17px;
   background:linear-gradient(145deg,#ffffff,#d9ddf2);border:1px solid #aeb6d8;
   box-shadow:inset 0 0 14px rgba(120,130,180,.35)}
@@ -298,8 +322,9 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
 
 <!-- ================= SENDER: LOBBY ================= -->
 <div id="screen-lobby" class="screen">
-  <div class="logo">TRIVIA CAST</div>
+  <div class="logo">TRIVIAL</div>
   <div class="tagline">Answer on your phone. Watch the battle on the big screen.</div>
+  <div class="verchip" id="lobbyVer"></div>
 
   <div class="card" id="roleCard">
     <h3>This device <span style="text-transform:none;letter-spacing:0" id="roleNow">(auto)</span></h3>
@@ -357,7 +382,7 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
     <div class="crow"><span class="cdot" style="background:#a06bff"></span><input id="cat4" placeholder="Category 5 — e.g. Music" maxlength="40"></div>
     <div class="crow"><span class="cdot" style="background:#ffd166"></span><input id="cat5" placeholder="Category 6 — e.g. Sport" maxlength="40"></div>
     <button class="btn ghost" id="btnRandCats" style="margin-top:12px">🎲 Randomize categories</button>
-    <div class="help">Tip: leave any blank to let TrivialCast pick for you. Colour-coded wedges fill as you answer correctly.</div>
+    <div class="help">Tip: leave any blank to let Trivial pick for you. Colour-coded wedges fill as you answer correctly.</div>
   </div>
 
   <div class="card">
@@ -385,12 +410,12 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
   <button class="btn gold big" id="btnStart">⚡ START GAME</button>
   <button class="btn ghost big" id="btnSettings">⚙ Settings &amp; How to Cast</button>
 
-  <footer>TrivialCast — win 5 colour slices, then conquer THE FINALS. Works on Android &amp; iPhone. No account needed.</footer>
+  <footer>Trivial — win 5 colour slices, then conquer THE FINALS. Works on Android &amp; iPhone. No account needed.</footer>
 </div>
 
 <!-- ================= SENDER: LOADING ================= -->
 <div id="screen-loading" class="screen hidden">
-  <div class="logo small">TRIVIA CAST</div>
+  <div class="logo small">TRIVIAL</div>
   <div id="loadWrap">
     <div class="spin"></div>
     <div class="bar"><i id="loadBar"></i></div>
@@ -407,7 +432,7 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
   <div id="ctl">
     <div class="topbar">
       <button class="iconbtn" id="btnHome" title="Home">🏠</button>
-      <div class="title">TRIVIA CAST<span class="ver" id="appVer"></span></div>
+      <div class="title">TRIVIAL<span class="ver" id="appVer"></span></div>
       <button class="iconbtn" id="btnCast" title="Cast to TV">📺</button>
     </div>
 
@@ -443,7 +468,7 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
 <div id="tv" class="hidden">
   <div id="tvHud">
     <div id="tvTop">
-      <div id="tvTitle">TRIVIA CAST<span class="ver" id="tvVer"></span></div>
+      <div id="tvTitle">TRIVIAL<span class="ver" id="tvVer"></span></div>
       <div id="tvScore"></div>
     </div>
     <div id="tvCenter">
@@ -468,14 +493,17 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
   <div id="tvPies"></div>
   <div id="tvGen" class="hidden"><div class="spin" style="margin:0"></div><div>Please wait, generating new questions…</div></div>
   <div id="tvConnect">
-    <div class="big">TRIVIA CAST</div>
+    <div class="big">TRIVIAL</div>
     <div class="spin" style="margin:26px auto 0"></div>
-    <div class="hint" id="tvConnectHint">This screen is live — waiting for a phone.<br>Open <b>TrivialCast</b> on your phone and it will find this screen automatically. No codes needed.</div>
+    <div class="hint" id="tvConnectHint">This screen is live — waiting for a phone.<br>Open <b>Trivial</b> on your phone and it will find this screen automatically. No codes needed.</div>
     <div class="hint" style="font-size:1.8vmin;opacity:.7"><a href="?role=sender" style="color:var(--accent2)">This is actually a phone? Tap here for the controller view.</a></div>
   </div>
 </div>
 
 <div id="diceThrow" aria-hidden="true">
+  <!-- v17.10: real 3D dice render here (Three.js). The CSS cube below stays
+       as the no-WebGL / no-CDN fallback and is hidden while .d3 is active. -->
+  <canvas id="dtCanvas" aria-hidden="true"></canvas>
   <div id="dtScene">
     <div id="dtCube">
       <div class="dtFace df1"><i></i></div>
@@ -504,37 +532,80 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
 
 <dialog id="dlgSettings">
   <button class="x" id="dlgClose">✕</button>
-  <h3>Settings &amp; How to Cast</h3>
-  <div class="help" style="font-size:14px">
-    <p><b>Playing:</b> set players, pick 6 categories (or hit 🎲), press START. Every correct
-    answer earns a colour slice and a dice roll to move. Collect 5 slices of every colour to
-    unlock <b>THE FINALS</b> — 3 brutal questions, all correct to win. Each category starts with
-    30 questions; when they run out the AI writes 30 more on the spot (you'll see a
-    "please wait" screen). Each turn a player has
-    <b>60 seconds</b>; if time runs out the correct answer is revealed on the TV.</p>
-    <p style="margin-top:10px"><b>One link, two devices (no setup):</b></p>
-    <p>1. Open this same link on your <b>TV's browser</b> (Smart TV, Fire Stick, Apple TV,
-    Chromebook…) — it automatically becomes the <b>big screen</b>.<br>
-    2. Open this link on your <b>phone</b> — it becomes the <b>controller</b> and connects
-    to the TV automatically. No codes, no registration.<br>
-    3. If the TV stays on the connect screen, reload the phone page to retry.</p>
-    <p style="margin-top:10px"><b>Cast from your phone (Shield / Chromecast / Google TV — nothing to install):</b></p>
-    <p>1. Phone &amp; TV on the <b>same Wi-Fi</b>. Swipe down → <b>Cast screen</b>
-    (or Google Home → your device → <b>Cast screen</b>) and pick the TV.<br>
-    2. The TV now mirrors your phone — just play as usual: the game screen already shows
-    the 3D board, so everyone watches the TV while you play on the phone.<br>
-    3. Older Chrome with <b>⋮ → Cast…</b>: open this link with <b>?role=receiver</b> appended
-    (field below) in that tab and cast it — the board stays on the TV even while you play
-    in another app.</p>
-    <p style="margin-top:8px;font-size:12.5px;opacity:.8">Casting needs http(s), not a saved file. If your TV asks for a
-    <b>receiver app</b>, use the Receiver URL below — one-time setup.</p>
-    <p style="margin-top:10px"><b>iPhone:</b> Share → “Add to Home Screen”. <b>Android:</b>
-    menu → “Install app”. Sound starts after the first tap.</p>
-    <p style="margin-top:10px"><b>AI options:</b><br>
-    Cloud AI ☁: a free key is built in — AI questions work out of the box, and if the first key ever struggles the game silently switches to a free backup key. Tap “Skip AI” on the loading screen for offline-bank-only play.<br>
-    Local AI 🏠: Basalt running on your own PC (192.168.1.2:8088) — no key, no cloud, questions never leave your home.</p>
-    <label class="f">Receiver URL (only needed for Chromecast registration)</label>
-    <input id="receiverUrl" readonly onclick="this.select()">
+  <h3>Settings</h3>
+
+  <div class="setsec">
+    <h4>Graphics (3D board)</h4>
+    <div class="srow"><div><div class="sl">Normal mapping</div><div class="sh">Surface relief on tiles &amp; pieces — richer lighting detail.</div></div><button class="sw" id="gfxNormal" role="switch"></button></div>
+    <div class="srow"><div><div class="sl">Ambient occlusion</div><div class="sh">Soft contact shading under pieces and around the board edge.</div></div><button class="sw" id="gfxAO" role="switch"></button></div>
+    <div class="srow"><div><div class="sl">Soft shadows</div><div class="sh">Real-time filtered shadows cast by the key light.</div></div><button class="sw" id="gfxShadow" role="switch"></button></div>
+    <div class="srow"><div><div class="sl">Planar reflections</div><div class="sh">Mirror-like sheen on the board plate (heaviest option).</div></div><button class="sw" id="gfxReflect" role="switch"></button></div>
+    <div class="srow"><div><div class="sl">Fresnel rim light</div><div class="sh">Glowing edge highlight on pieces at grazing angles.</div></div><button class="sw" id="gfxRim" role="switch"></button></div>
+    <div class="srow"><div><div class="sl">Emissive bloom</div><div class="sh">Soft glow halos around lights, gems and particles.</div></div><button class="sw" id="gfxBloom" role="switch"></button></div>
+    <div class="srow"><div><div class="sl">Seasonal effects</div><div class="sh">Ambient particles that follow the season — snow, petals, fireflies…</div></div><button class="sw" id="gfxSeason" role="switch"></button></div>
+    <div class="help" style="margin-top:8px">Changes apply to the board immediately — and travel to the TV when you cast.</div>
+  </div>
+
+  <div class="setsec">
+    <h4>Language</h4>
+    <label class="f" for="selLang">Question language</label>
+    <select id="selLang">
+      <option value="en">English (default)</option>
+      <option value="es">Español (Spanish)</option>
+      <option value="fr">Français (French)</option>
+      <option value="de">Deutsch (German)</option>
+      <option value="it">Italiano (Italian)</option>
+      <option value="pt">Português (Portuguese)</option>
+      <option value="nl">Nederlands (Dutch)</option>
+      <option value="pl">Polski (Polish)</option>
+      <option value="tr">Türkçe (Turkish)</option>
+      <option value="ru">Русский (Russian)</option>
+      <option value="ja">日本語 (Japanese)</option>
+      <option value="ko">한국어 (Korean)</option>
+      <option value="zh">中文简体 (Chinese)</option>
+    </select>
+    <div class="help" style="margin-top:8px">Questions are written in English, then translated by the built-in free AI key and cached — the first question of a language may take a moment, after that it's instant. If translation fails, English is shown.</div>
+  </div>
+
+  <div class="setsec">
+    <details>
+      <summary>How to play &amp; cast</summary>
+      <div class="help" style="font-size:14px;margin-top:0">
+        <p><b>Playing:</b> set players, pick 6 categories (or hit 🎲), press START. Every correct
+        answer earns a colour slice and a dice roll to move. Collect 5 slices of every colour to
+        unlock <b>THE FINALS</b> — 3 brutal questions, all correct to win. Each category starts with
+        30 questions; when they run out the AI writes 30 more on the spot (you'll see a
+        "please wait" screen). Each turn a player has
+        <b>60 seconds</b>; if time runs out the correct answer is revealed on the TV.</p>
+        <p style="margin-top:10px"><b>One link, two devices (no setup):</b></p>
+        <p>1. Open this same link on your <b>TV's browser</b> (Smart TV, Fire Stick, Apple TV,
+        Chromebook…) — it automatically becomes the <b>big screen</b>.<br>
+        2. Open this link on your <b>phone</b> — it becomes the <b>controller</b> and connects
+        to the TV automatically. No codes, no registration.<br>
+        3. If the TV stays on the connect screen, reload the phone page to retry.</p>
+        <p style="margin-top:10px"><b>Cast from your phone (Shield / Chromecast / Google TV — nothing to install):</b></p>
+        <p>1. Phone &amp; TV on the <b>same Wi-Fi</b>. Swipe down → <b>Cast screen</b>
+        (or Google Home → your device → <b>Cast screen</b>) and pick the TV.<br>
+        2. The TV now mirrors your phone — just play as usual: the game screen already shows
+        the 3D board, so everyone watches the TV while you play on the phone.<br>
+        3. Older Chrome with <b>⋮ → Cast…</b>: open this link with <b>?role=receiver</b> appended
+        (field below) in that tab and cast it — the board stays on the TV even while you play
+        in another app.</p>
+        <p style="margin-top:8px;font-size:12.5px;opacity:.8">Casting needs http(s), not a saved file. If your TV asks for a
+        <b>receiver app</b>, use the Receiver URL below — one-time setup.</p>
+        <p style="margin-top:10px"><b>iPhone:</b> Share → “Add to Home Screen”. <b>Android:</b>
+        menu → “Install app”. Sound starts after the first tap.</p>
+        <label class="f">Receiver URL (only needed for Chromecast registration)</label>
+        <input id="receiverUrl" readonly onclick="this.select()">
+      </div>
+    </details>
+    <details>
+      <summary>AI options</summary>
+      <div class="help" style="font-size:14px;margin-top:0">
+        <p><b>Cloud AI ☁:</b> a free key is built in — AI questions work out of the box, and if the first key ever struggles the game silently switches to a free backup key. Tap “Skip AI” on the loading screen for offline-bank-only play.</p>
+        <p style="margin-top:8px"><b>Local AI 🏠:</b> Basalt running on your own PC (192.168.1.2:8088) — no key, no cloud, questions never leave your home.</p>
+      </div>
+    </details>
   </div>
 </dialog>
 
@@ -553,7 +624,7 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
 <script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
 <script>
 'use strict';
-const APP_VERSION='17.9'; /* keep in sync with build.gradle versionName + sw.js CACHE */
+const APP_VERSION='17.10'; /* keep in sync with build.gradle versionName + sw.js CACHE */
 /* ============================================================
    TRIVIALCAST — game code
    Sections: util · audio · questions(AI+bank) · 3D board ·
@@ -3234,7 +3305,7 @@ function validateResearch(arr){
   return out.length>=3?out:null;
 }
 function researchPrompt(cat){
-  return `You are the research analyst for TrivialCast, a family party trivia game.
+  return `You are the research analyst for Trivial, a family party trivia game.
 Category: "${cat}"
 Build a SUBJECT MAP a trivia writer will use to write questions about "${cat}".
 
@@ -3327,7 +3398,7 @@ function questionPrompt(cat,n,diff){
     : diff==='challenge'
     ? 'Difficulty: CHALLENGE. Genuinely hard questions for trivia veterans — obscure facts, tricky details, counter-intuitive truths. Still family-friendly wording.'
     : 'Mix difficulties: some easy warm-ups, some medium, a few hard ones.';
-  return `You are the question writer for TrivialCast, a flashy party trivia game.
+  return `You are the question writer for Trivial, a flashy party trivia game.
 Write EXACTLY ${n} multiple-choice trivia questions for the category "${cat}".
 ${subjectBlock(cat,Math.ceil(n/5))}
 Rules:
@@ -3363,7 +3434,7 @@ function finalsPrompt(cats,diff){
     : diff==='challenge'
     ? 'Write EXACTLY 3 BRUTALLY hard multiple-choice questions — the kind that separates champions.'
     : 'Write EXACTLY 3 hard multiple-choice questions — the kind that separates champions.';
-  return `You are the FINAL ROUND question master for TrivialCast, a flashy party trivia game.
+  return `You are the FINAL ROUND question master for Trivial, a flashy party trivia game.
 The players reached THE FINALS. Categories in play: ${cats.join(', ')}.
 ${finalsSubjectBlock(cats)}${bar}
 Mix the categories. Each must be genuinely difficult (obscure facts, tricky details, counter-intuitive truths).
@@ -3584,6 +3655,10 @@ function normalizeQuestions(arr){
    the party never waits on one flaky endpoint. */
 async function apiCall(settings,prompt){
   const prov=PROVIDERS[settings.provider]||PROVIDERS.gemini;
+  /* v17.10: settings.quiet silences the status chip + 'gen' packet for this
+     call — background question-translation uses it so its retry/failover
+     spinners never stomp on the question UI or pop the TV's gen overlay */
+  const stat=(k,d)=>{if(!settings.quiet)aiStatus(k,d);};
   const explicit=(settings.model||'').trim();
   const chain=(!explicit&&Array.isArray(prov.models)&&prov.models.length)?prov.models:[explicit||prov.defaultModel];
   /* v17.6 — free backup key pool: when running on the built-in key and the
@@ -3615,14 +3690,14 @@ async function apiCall(settings,prompt){
              don't walk the rest of this key's chain, jump to the backup key. */
           if((res.status===401||res.status===403)&&ki<keyPool.length-1){
             lastErr=err;
-            aiStatus('failover','The built-in AI key was rejected — switching to the backup key…');
+            stat('failover','The built-in AI key was rejected — switching to the backup key…');
             break;
           }
           if(res.status===429||res.status===500||res.status===503||res.status===404){
             lastErr=err;
             /* v17.1 — surface the wait/failover so the screen never looks dead */
             const more=chain.indexOf(m)<chain.length-1;
-            aiStatus(more?'failover':'retry',more
+            stat(more?'failover':'retry',more
               ?(res.status===429?'Rate limit hit — switching to a backup AI model…'
                 :'AI error (HTTP '+res.status+') — switching to a backup AI model…')
               :(res.status===429?'Rate limit hit — retrying shortly…'
@@ -3636,7 +3711,7 @@ async function apiCall(settings,prompt){
       }catch(e){
         if(e&&e.name==='AbortError'){
           lastErr=new Error('AI timed out (75s)');
-          aiStatus('retry','The AI took too long to answer — giving it another shot…');
+          stat('retry','The AI took too long to answer — giving it another shot…');
           throw lastErr;
         }
         lastErr=e;
@@ -3646,7 +3721,7 @@ async function apiCall(settings,prompt){
     /* v17.6 — whole chain failed on this key: if a backup key remains, say so
        and retry the chain on it. The cached top-up + hidden emergency bank in
        genBatch stay the final safety net if BOTH keys exhaust. */
-    if(ki<keyPool.length-1&&lastErr)aiStatus('failover','The AI is tired — switching to the backup key…');
+    if(ki<keyPool.length-1&&lastErr)stat('failover','The AI is tired — switching to the backup key…');
   }
   throw lastErr||new Error('AI unreachable');
 }
@@ -3655,11 +3730,77 @@ async function genBatch(cat,n,settings){
   const raw=await apiCall(settings,questionPrompt(cat,n,settings.diff));
   return normalizeQuestions(extractJSON(raw));
 }
+
+/* ---------------- v17.10: question translation layer ----------------
+   Questions are ALWAYS generated in English — translation is purely a
+   display layer on top. The host phone translates each question once
+   (question + all four options in ONE batched AI call), caches the result
+   per language in localStorage, and ships it inside turn packets ('qTr') —
+   guests and the TV receiver never call the AI themselves. English renders
+   first and is swapped in place when the translation lands; any failure
+   simply leaves English on screen, so play never waits on or breaks on it. */
+const TR_LANGS={es:'Spanish',fr:'French',de:'German',it:'Italian',pt:'Portuguese',nl:'Dutch',pl:'Polish',tr:'Turkish',ru:'Russian',ja:'Japanese',ko:'Korean',zh:'Simplified Chinese'};
+function trLang(){const l=store.get('lang','en');return TR_LANGS[l]?l:'en';}
+function trCacheGet(lang,key){try{const m=JSON.parse(localStorage.getItem('tc_trq_'+lang)||'{}');return m[key]||null;}catch(e){return null;}}
+function trCacheSet(lang,key,val){try{const k='tc_trq_'+lang;const m=JSON.parse(localStorage.getItem(k)||'{}');m[key]=val;localStorage.setItem(k,JSON.stringify(m));}catch(e){}}
+/* same settings shape startGame() builds — translation must work with the
+   built-in key even when the user never typed one. quiet:true keeps apiCall's
+   retry/failover status off the UI while this runs in the background */
+function trSettings(){return {provider:store.get('prov','gemini'),key:store.get('key','').trim()||BUILTIN_KEY,model:store.get('model','').trim(),diff:store.get('diff','normal'),quiet:true};}
+/* extractJSON only walks [...] arrays — translation answers come back as an object */
+function extractJSONObj(text){
+  if(!text)return null;
+  text=String(text).replace(/```(?:json)?/gi,'');
+  const s=text.indexOf('{');if(s<0)return null;
+  let d=0;
+  for(let i=s;i<text.length;i++){
+    if(text[i]==='{')d++;
+    else if(text[i]==='}'){d--;if(d===0){try{return JSON.parse(text.slice(s,i+1));}catch(e){return null;}}}
+  }
+  return null;
+}
+async function translateQuestion(q,lang){
+  if(!q||!q.q||lang==='en'||!TR_LANGS[lang])return null;
+  const hit=trCacheGet(lang,q.q);if(hit)return hit;
+  const name=TR_LANGS[lang];
+  const prompt='Translate this trivia question and its four answer options into '+name+'.\n'+
+    'Keep the meaning, tone and difficulty identical. Keep each option short.\n'+
+    'Reply with ONLY a JSON object shaped exactly like:\n'+
+    '{"q":"...","options":["...","...","...","..."]}\n\n'+
+    'Question: '+q.q+'\nOptions:\n'+q.options.map((o,i)=>(i+1)+'. '+o).join('\n');
+  let raw;
+  try{raw=await apiCall(trSettings(),prompt);}catch(e){throw e;}
+  const j=extractJSONObj(raw);
+  if(!j||typeof j.q!=='string'||!Array.isArray(j.options))throw new Error('bad translation payload');
+  /* options must stay index-aligned with the English originals — fall back
+     per-option so a sloppy answer can never desync the correct-index logic */
+  const opts=q.options.map((o,i)=>{const t=j.options[i];return (typeof t==='string'&&t.trim())?t.trim():o;});
+  const out={q:(j.q.trim()||q.q),options:opts};
+  trCacheSet(lang,q.q,out);
+  return out;
+}
+/* Fire-and-forget translation for the CURRENT question. Called right after a
+   turn is rendered; when the translation lands the host UI is swapped in
+   place and a 'qtr' packet updates the TV + every guest phone. */
+function maybeTranslateCurrent(){
+  const cur=G.current;if(!cur)return;
+  const lang=trLang();
+  if(lang==='en'){cur.qTr=null;return;}
+  translateQuestion(cur.q,lang).then(tr=>{
+    if(!tr||G.current!==cur)return;      /* turn moved on — drop it */
+    cur.qTr=tr;
+    try{
+      const qt=$('#qText');if(qt)qt.textContent=tr.q;
+      $$('#answers .ans').forEach((b,i)=>{if(tr.options[i]!=null)b.textContent=tr.options[i];});
+    }catch(e){}
+    castSend({type:'qtr',qTr:tr});       /* TV + guests swap their copy too */
+  }).catch(()=>{});                      /* failure → English stays */
+}
 /* board icons for one category, generated together with its questions.
    AI first (fits the category exactly); keyword-matched curated set as the
    offline fallback so the board never shows random mismatched icons. */
 function iconPrompt(cat){
-  return `You are the board-icon designer for TrivialCast, a trivia board game.
+  return `You are the board-icon designer for Trivial, a trivia board game.
 The category "${cat}" needs its tile icons: 5 emoji that clearly BELONG to this
 category — instantly recognisable, family-friendly, no letters or flags with
 hard-to-read details. Mix well-known and slightly surprising picks.
@@ -4202,7 +4343,33 @@ function upgradePieceGLB(board,id,key,color){
     old.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose();}});
     pw.group.add(g);
     pw.mesh=g;
+    /* v17.10: swapped-in piece carries fresh materials — re-apply fresnel
+       rim + bloom glow so the graphics flags keep applying after the async
+       swap (both methods are idempotent per material / per pawn) */
+    if(board.gfx.rim)board._applyRim(true);
+    if(board.gfx.bloom)board._applyBloom(true);
   });
+}
+
+/* ---------------- v17.10 graphics settings ----------------
+   One shared flag object read by EVERY Board3D instance (host phone, guest
+   phones, TV receiver). Flags travel to the TV inside 'init' and turn
+   packets because the Shield keeps its own localStorage. Defaults are tuned
+   for a smooth party: cheap-but-nice ON, heaviest option OFF. */
+const GFX_DEFAULTS={normal:true,ao:true,shadow:true,reflect:false,rim:true,bloom:true,season:true};
+function gfxFlags(){
+  const f=Object.assign({},GFX_DEFAULTS);
+  const s=store.get('gfx',null);
+  if(s&&typeof s==='object')for(const k in f)if(typeof s[k]==='boolean')f[k]=s[k];
+  return f;
+}
+/* seasonal ambient theme — real-month based so it changes on its own */
+function seasonNow(){
+  const m=new Date().getMonth();               /* 0=Jan … 11=Dec */
+  if(m<=1||m===11)return{key:'winter',color:0xcfe4ff,label:'❄ Winter'};
+  if(m<=4)return{key:'spring',color:0xffc7e0,label:'🌸 Spring'};
+  if(m<=7)return{key:'summer',color:0xffe28a,label:'☀ Summer'};
+  return{key:'autumn',color:0xff9f5a,label:'🍂 Autumn'};
 }
 
 class Board3D{
@@ -4212,11 +4379,18 @@ class Board3D{
        every ring section / spoke can draw icons that FIT its category */
     this.iconCats=(icons&&icons.cats)||[];
     this.iconMap=(icons&&icons.catIcons)||{};
+    /* v17.10: graphics flags — read from the shared settings store so every
+       Board3D instance (host, guest, TV receiver) honours them */
+    this.gfx=gfxFlags();
     this.scene=new THREE.Scene();
     this.scene.fog=new THREE.FogExp2(0x0b0e1a,0.012);
     this.camera=new THREE.PerspectiveCamera(46,1,0.1,200);
     this.renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+    if(this.gfx.shadow){
+      this.renderer.shadowMap.enabled=true;
+      this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+    }
     container.appendChild(this.renderer.domElement);
     this.pawns=new Map();       /* playerId -> {group, mesh, anim} */
     this.spaceMeshes=[];
@@ -4224,12 +4398,17 @@ class Board3D{
     this.shakeT=0; this.focus=null; this.orbitA=rnd(0,6.28);
     this.parts=[];this.pMax=1500;this.pCount=0;this.fwQueue=[];this.dustA=0;this.goalEmit=0;
     this.danger=false;this.dangerEmit=0;this.vortexT=0;this.vortexA=0;
+    /* v17.10 graphics state (populated by _build / applyGfx) */
+    this._rimMats=[];this._glowSprites=[];this._plateTopMat=null;this._aoDecal=null;
+    this._goalGlow=null;this._reflRT=null;this._reflCam=null;this._reflRes=null;
+    this._seasonPts=null;this._seasonN=0;this._seasonFall=false;
     this._build();
     this._resize=()=>this.resize();
     window.addEventListener('resize',this._resize);
     this.resize();
     this.clock=new THREE.Clock();
     this._initParticles();
+    this._applyGfxAll();          /* v17.10: one place that turns every effect on/off */
     this._loop=this._tick.bind(this);
     this.raf=requestAnimationFrame(this._loop);
   }
@@ -4245,9 +4424,10 @@ class Board3D{
   }
   _build(){
     const sc=this.scene;
-    /* lights */
-    sc.add(new THREE.HemisphereLight(0x99aaff,0x111833,0.95));
-    const dir=new THREE.DirectionalLight(0xffffff,0.85);dir.position.set(8,14,6);sc.add(dir);
+    /* lights (refs kept so the Soft-shadows toggle can retune them) */
+    this._hemiLight=new THREE.HemisphereLight(0x99aaff,0x111833,0.95);sc.add(this._hemiLight);
+    const dir=this._dirLight=new THREE.DirectionalLight(0xffffff,0.85);
+    dir.position.set(8,14,6);sc.add(dir);
     this.goalLight=new THREE.PointLight(0xffd166,1.6,16,2);this.goalLight.position.set(0,2.2,0);sc.add(this.goalLight);
     /* starfield */
     const n=900,pos=new Float32Array(n*3);
@@ -4267,8 +4447,9 @@ class Board3D{
     const plateTex=this.plateTex=plateTexture();
     plateTex.repeat.set(1/(PLATE_R*2),1/(PLATE_R*2));
     plateTex.offset.set(0.5,0.5);
+    const plateTopMat=this._plateTopMat=new THREE.MeshStandardMaterial({map:plateTex,metalness:0.18,roughness:0.6});
     const plate=new THREE.Mesh(plateGeo,[
-      new THREE.MeshStandardMaterial({map:plateTex,metalness:0.18,roughness:0.6}),
+      plateTopMat,
       new THREE.MeshStandardMaterial({color:0x10152e,metalness:0.3,roughness:0.65})]);
     plate.rotation.x=-Math.PI/2;
     plate.position.y=-0.4;                /* extrusion spans y -0.4..0.1: top face at y=0.1 */
@@ -4393,15 +4574,16 @@ class Board3D{
     const blob=new THREE.Mesh(
       new THREE.CircleGeometry(0.42,24),
       new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0.35}));
-    blob.rotation.x=-Math.PI/2;blob.position.y=0.006;grp.add(blob);
+    blob.rotation.x=-Math.PI/2;blob.position.y=0.006;blob.visible=!!this.gfx.ao;grp.add(blob);
     const p=spacePos(0);grp.position.set(p.x,0.25,p.z);
     this.scene.add(grp);
-    this.pawns.set(id,{group:grp,mesh,anim:null,color,bob:rnd(0,6.28)});
+    this.pawns.set(id,{group:grp,mesh,anim:null,color,bob:rnd(0,6.28),blob});
     return grp;
   }
   clearPlayers(){
     this.pawns.forEach(p=>{
       this.scene.remove(p.group);
+      if(p.glow)this._glowKill(p);   /* v17.10: free the bloom sprite too */
       /* v17.8: free GPU buffers of GLB-sourced pieces (template geometry is
          shared through the cache, so a disposed buffer just re-uploads next
          frame — safe). Primitive-only pieces keep the old behaviour. */
@@ -4549,11 +4731,279 @@ class Board3D{
     if(this.goalLight&&colorHex)this.goalLight.color.set(colorHex);
   }
   focusOn(id){this.focus=id;}
+  /* ================= v17.10 graphics options =================
+     Every _applyXxx is idempotent and safe to call at any time — the TV
+     receiver constructs its Board3D BEFORE the first 'init' arrives, then
+     applies the host's flags through applyGfx(). Each effect only touches
+     resources it owns, so repeated calls are cheap no-ops. */
+  applyGfx(flags){
+    if(!flags||typeof flags!=='object')return;
+    for(const k in this.gfx)if(typeof flags[k]==='boolean')this.gfx[k]=flags[k];
+    this._applyGfxAll();
+  }
+  _applyGfxAll(){
+    const f=this.gfx;
+    this._applyNormal(!!f.normal);
+    this._applyAO(!!f.ao);
+    this._applyShadow(!!f.shadow);
+    this._applyReflect(!!f.reflect);
+    this._applyRim(!!f.rim);
+    this._applyBloom(!!f.bloom);
+    this._applySeason(!!f.season);
+  }
+  /* every MeshStandardMaterial currently in the scene (deduped; shared
+     sideTileMat() counts once) */
+  _stdMats(){
+    const out=[];
+    this.scene.traverse(o=>{
+      if(!o.isMesh||!o.material)return;
+      (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{
+        if(m&&m.isMeshStandardMaterial&&out.indexOf(m)<0)out.push(m);
+      });
+    });
+    return out;
+  }
+  /* --- normal mapping: procedural relief on tiles, plate and pieces --- */
+  _applyNormal(on){
+    const tex=on?gfxNormalTexture():null;
+    this._stdMats().forEach(m=>{
+      if(m.normalMap===tex)return;
+      m.normalMap=tex;
+      if(tex)m.normalScale.set(0.4,0.4);
+      m.needsUpdate=true;
+    });
+  }
+  /* --- ambient occlusion: contact blobs under pieces + plate-edge vignette --- */
+  _applyAO(on){
+    this.pawns.forEach(pw=>{if(pw.blob)pw.blob.visible=!!on;});
+    if(on&&!this._aoDecal){
+      const S=256,c=document.createElement('canvas');c.width=c.height=S;
+      const x=c.getContext('2d');
+      const g=x.createRadialGradient(S/2,S/2,S*0.16,S/2,S/2,S/2);
+      g.addColorStop(0,'rgba(3,5,16,0)');
+      g.addColorStop(0.68,'rgba(3,5,16,0)');
+      g.addColorStop(1,'rgba(3,5,16,0.5)');
+      x.fillStyle=g;x.fillRect(0,0,S,S);
+      const t=new THREE.CanvasTexture(c);
+      this._aoDecal=new THREE.Mesh(
+        new THREE.CircleGeometry(PLATE_R,64),
+        new THREE.MeshBasicMaterial({map:t,transparent:true,depthWrite:false}));
+      this._aoDecal.rotation.x=-Math.PI/2;
+      this._aoDecal.position.y=0.115;      /* a hair above the plate top (y=0.1) */
+      this._aoDecal.renderOrder=1;
+      this.scene.add(this._aoDecal);
+    }else if(!on&&this._aoDecal){
+      this.scene.remove(this._aoDecal);
+      this._aoDecal.material.map.dispose();
+      this._aoDecal.material.dispose();
+      this._aoDecal.geometry.dispose();
+      this._aoDecal=null;
+    }
+  }
+  /* --- soft shadows: key light casts, board receives, pieces cast --- */
+  _applyShadow(on){
+    const r=this.renderer;
+    r.shadowMap.enabled=!!on;
+    if(on){
+      r.shadowMap.type=THREE.PCFSoftShadowMap;
+      const d=this._dirLight;
+      if(d&&!d.castShadow){
+        d.castShadow=true;
+        d.shadow.mapSize.set(2048,2048);
+        const c=d.shadow.camera;
+        c.left=-14;c.right=14;c.top=14;c.bottom=-14;c.near=1;c.far=60;
+        c.updateProjectionMatrix();
+        d.shadow.bias=-0.0004;
+        d.shadow.radius=4;
+      }
+    }else if(this._dirLight){
+      this._dirLight.castShadow=false;
+    }
+    /* flag every mesh + force material recompiles (shadow defines changed) */
+    this.scene.traverse(o=>{
+      if(!o.isMesh)return;
+      o.castShadow=!!on&&o!==this._aoDecal;
+      o.receiveShadow=!!on;
+      const ms=Array.isArray(o.material)?o.material:[o.material];
+      ms.forEach(m=>{if(m)m.needsUpdate=true;});
+    });
+  }
+  /* --- planar reflections: mini-Reflector over the plate top face --- */
+  _applyReflect(on){
+    if(on&&!this._reflRT){
+      const pr=this.renderer.getPixelRatio();
+      const w=Math.max(2,(this.container.clientWidth||640)*pr);
+      const h=Math.max(2,(this.container.clientHeight||640)*pr);
+      this._reflRT=new THREE.WebGLRenderTarget(
+        Math.max(2,w>>1),Math.max(2,h>>1),
+        {minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter});
+      this._reflCam=this.camera.clone();
+      /* gl_FragCoord is in DEVICE pixels — keep uResolution in sync there */
+      this._reflRes=new THREE.Vector2(w,h);
+      const mat=this._plateTopMat;
+      if(mat){
+        mat.onBeforeCompile=shader=>{
+          shader.uniforms.tRefl={value:this._reflRT.texture};
+          shader.uniforms.uReflStr={value:0.5};
+          shader.uniforms.uResolution={value:this._reflRes};
+          shader.fragmentShader=shader.fragmentShader
+            .replace('void main() {',
+              'uniform sampler2D tRefl;\nuniform float uReflStr;\nuniform vec2 uResolution;\nvoid main() {')
+            .replace('#include <dithering_fragment>',
+              '#include <dithering_fragment>\n'+
+              '{\n'+
+              '  vec2 ruv=gl_FragCoord.xy/uResolution;\n'+
+              '  vec3 pn=normalize((viewMatrix*vec4(0.0,1.0,0.0,0.0)).xyz);\n'+
+              '  float rf=pow(1.0-abs(dot(normalize(vViewPosition),pn)),2.0);\n'+
+              '  vec3 rc=texture2D(tRefl,clamp(ruv,0.002,0.998)).rgb;\n'+
+              '  gl_FragColor.rgb=mix(gl_FragColor.rgb,rc,clamp(rf*uReflStr,0.0,0.85));\n'+
+              '}');
+        };
+        mat.customProgramCacheKey=()=>'tflat';
+        mat.needsUpdate=true;
+      }
+    }else if(!on&&this._reflRT){
+      const mat=this._plateTopMat;
+      if(mat){mat.onBeforeCompile=null;mat.customProgramCacheKey=null;mat.needsUpdate=true;}
+      this._reflRT.dispose();this._reflRT=null;this._reflCam=null;this._reflRes=null;
+    }
+  }
+  /* per-frame mirror pass (only while the flag is on) */
+  _reflectPass(){
+    const cam=this.camera,rc=this._reflCam,P=0.1;
+    rc.position.set(cam.position.x,2*P-cam.position.y,cam.position.z);
+    const f=new THREE.Vector3();cam.getWorldDirection(f);f.y=-f.y;
+    rc.up.set(0,-1,0);
+    rc.lookAt(rc.position.x+f.x,rc.position.y+f.y,rc.position.z+f.z);
+    rc.near=cam.near;rc.far=cam.far;
+    rc.updateMatrixWorld();
+    rc.projectionMatrix.copy(cam.projectionMatrix);
+    /* hide the reflecting plate itself, render, restore */
+    const hid=[];
+    this.scene.traverse(o=>{if(o.isMesh&&o.material===this._plateTopMat){o.visible=false;hid.push(o);}});
+    const pt=this.renderer.getRenderTarget();
+    this.renderer.setRenderTarget(this._reflRT);
+    this.renderer.render(this.scene,rc);
+    this.renderer.setRenderTarget(pt);
+    hid.forEach(o=>{o.visible=true;});
+  }
+  /* --- fresnel rim light on the pieces (own-colour glow at grazing angles) --- */
+  _rimMat(m){
+    if(!m||!m.isMeshStandardMaterial)return;
+    m.onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace(
+        '#include <dithering_fragment>',
+        '#include <dithering_fragment>\n'+
+        '{\n'+
+        '  vec3 rv=normalize(vViewPosition);\n'+
+        '  float rf=pow(1.0-abs(dot(normalize(normal),rv)),3.0);\n'+
+        '  gl_FragColor.rgb+=rf*vec3(0.5,0.68,1.0)*0.55;\n'+
+        '}');
+    };
+    m.customProgramCacheKey=()=>'trim';
+    m.needsUpdate=true;
+  }
+  _applyRim(on){
+    this.pawns.forEach(pw=>{
+      if(!pw.mesh)return;
+      pw.mesh.traverse(o=>{
+        if(!o.isMesh)return;
+        const ms=Array.isArray(o.material)?o.material:[o.material];
+        ms.forEach(m=>{
+          if(!m||!m.isMeshStandardMaterial)return;
+          if(on){if(m.customProgramCacheKey!=='trim')this._rimMat(m);}
+          else if(m.customProgramCacheKey==='trim'){
+            m.onBeforeCompile=null;m.customProgramCacheKey=null;m.needsUpdate=true;
+          }
+        });
+      });
+    });
+  }
+  /* --- emissive bloom: additive glow sprites over the bright bits.
+     Per-pawn idempotent so pieces swapped in later by upgradePieceGLB()
+     pick up a fresh glow on the next applyGfx / re-apply call. --- */
+  _glowKill(pw){
+    if(!pw.glow)return;
+    if(pw.glow.parent)pw.glow.parent.remove(pw.glow);
+    if(pw.glow.material.map)pw.glow.material.map.dispose();
+    pw.glow.material.dispose();
+    const i=this._glowSprites.indexOf(pw.glow);
+    if(i>=0)this._glowSprites.splice(i,1);
+    pw.glow=null;
+  }
+  _applyBloom(on){
+    if(on){
+      if(this.goal&&!this._goalGlow){
+        const gs=new THREE.Sprite(new THREE.SpriteMaterial({
+          map:sparkTexture(),color:0xffd166,transparent:true,opacity:0.5,
+          blending:THREE.AdditiveBlending,depthWrite:false}));
+        gs.scale.setScalar(2.6);this.goal.add(gs);
+        this._goalGlow=gs;this._glowSprites.push(gs);
+      }
+      this.pawns.forEach(pw=>{
+        if(!pw.mesh)return;
+        if(pw.glow){if(pw.glow.parent===pw.mesh)return;this._glowKill(pw);}
+        const gs=new THREE.Sprite(new THREE.SpriteMaterial({
+          map:sparkTexture(),color:0xffd166,transparent:true,opacity:0.34,
+          blending:THREE.AdditiveBlending,depthWrite:false}));
+        gs.scale.setScalar(1.7);gs.position.set(0,0.42,0);
+        pw.mesh.add(gs);pw.glow=gs;this._glowSprites.push(gs);
+      });
+    }else{
+      if(this._goalGlow){
+        if(this._goalGlow.parent)this._goalGlow.parent.remove(this._goalGlow);
+        if(this._goalGlow.material.map)this._goalGlow.material.map.dispose();
+        this._goalGlow.material.dispose();this._goalGlow=null;
+      }
+      this.pawns.forEach(pw=>this._glowKill(pw));
+      this._glowSprites.length=0;
+    }
+  }
+  /* --- seasonal ambient particles (colour + motion per real season).
+     Winter snow drifts DOWN, spring/summer/autumn motes rise. --- */
+  _applySeason(on){
+    if(on&&!this._seasonPts){
+      const sn=seasonNow(),N=140;
+      this._seasonN=N;
+      this._seasonFall=sn.key==='winter';
+      this._seasonPos=new Float32Array(N*3);
+      this._seasonVel=new Float32Array(N*2);
+      this._seasonPh=new Float32Array(N);
+      for(let i=0;i<N;i++){
+        const r=rnd(3,15),th=rnd(0,6.28);
+        this._seasonPos[i*3]=Math.cos(th)*r;
+        this._seasonPos[i*3+1]=rnd(0.4,7.5);
+        this._seasonPos[i*3+2]=Math.sin(th)*r;
+        this._seasonVel[i*2]=rnd(-0.25,0.25);
+        this._seasonVel[i*2+1]=(this._seasonFall?-1:1)*rnd(0.12,0.4);
+        this._seasonPh[i]=rnd(0,6.28);
+      }
+      const g=new THREE.BufferGeometry();
+      g.setAttribute('position',new THREE.BufferAttribute(this._seasonPos,3));
+      this._seasonPts=new THREE.Points(g,new THREE.PointsMaterial({
+        color:sn.color,size:0.13,map:sparkTexture(),transparent:true,opacity:0.75,
+        blending:THREE.AdditiveBlending,depthWrite:false}));
+      this._seasonPts.frustumCulled=false;
+      this.scene.add(this._seasonPts);
+    }else if(!on&&this._seasonPts){
+      this.scene.remove(this._seasonPts);
+      if(this._seasonPts.material.map)this._seasonPts.material.map.dispose();
+      this._seasonPts.material.dispose();
+      this._seasonPts.geometry.dispose();
+      this._seasonPts=null;
+    }
+  }
   resize(){
     const w=this.container.clientWidth||window.innerWidth;
     const h=this.container.clientHeight||window.innerHeight;
     this.camera.aspect=w/h;this.camera.updateProjectionMatrix();
     this.renderer.setSize(w,h);
+    /* v17.10: keep the reflection RT + shader resolution uniform in sync */
+    if(this._reflRT){
+      const pr=this.renderer.getPixelRatio();
+      this._reflRT.setSize(Math.max(2,(w*pr)>>1),Math.max(2,(h*pr)>>1));
+      if(this._reflRes)this._reflRes.set(Math.max(2,w*pr),Math.max(2,h*pr));
+    }
   }
   _tick(){
     this.raf=requestAnimationFrame(this._loop);
@@ -4646,6 +5096,24 @@ class Board3D{
     /* ambient dust drift + twinkle */
     if(this.dust){this.dustA+=dt*0.02;this.dust.rotation.y=this.dustA;
       this.dust.material.opacity=0.5+0.25*Math.sin(t*0.7);}
+    /* v17.10: seasonal ambient particles — lazy drift with sway; winter snow
+       falls and respawns at the top, other seasons rise and respawn low */
+    if(this._seasonPts){
+      const pos=this._seasonPts.geometry.attributes.position,arr=pos.array;
+      const fall=this._seasonFall;
+      for(let i=0;i<this._seasonN;i++){
+        const ph=this._seasonPh[i];
+        arr[i*3]+=(this._seasonVel[i*2]+Math.sin(t*0.6+ph)*0.16)*dt;
+        arr[i*3+1]+=this._seasonVel[i*2+1]*dt*(0.55+0.45*Math.sin(ph+t*0.4));
+        arr[i*3+2]+=Math.cos(t*0.5+ph)*0.12*dt;
+        if(fall?arr[i*3+1]<0.25:arr[i*3+1]>7.8){
+          arr[i*3+1]=fall?7.6:0.3;
+          const r=rnd(3,15),th=rnd(0,6.28);
+          arr[i*3]=Math.cos(th)*r;arr[i*3+2]=Math.sin(th)*r;
+        }
+      }
+      pos.needsUpdate=true;
+    }
     this._updateParticles(dt,t);
     /* camera: slow orbit + optional focus + shake.
        distance scales with aspect so portrait phones still see the whole board */
@@ -4663,6 +5131,8 @@ class Board3D{
       cx+=rnd(-0.14,0.14);cy+=rnd(-0.1,0.1);cz+=rnd(-0.14,0.14);}
     this.camera.position.lerp(new THREE.Vector3(cx,cy,cz),0.06);
     this.camera.lookAt(lx,ly,lz);
+    /* v17.10: mirror pass for planar reflections (only while enabled) */
+    if(this._reflRT)this._reflectPass();
     this.renderer.render(this.scene,this.camera);
   }
   dispose(){
@@ -4674,6 +5144,23 @@ class Board3D{
     if(this.dust){this.scene.remove(this.dust);
       if(this.dust.material.map)this.dust.material.map.dispose();
       this.dust.material.dispose();this.dust.geometry.dispose();}
+    /* v17.10: free graphics-layer resources (seasonal points, AO decal,
+       bloom sprites, reflection RT/camera). The shared normal-map texture
+       is a module singleton — intentionally NOT disposed here. */
+    if(this._seasonPts){this.scene.remove(this._seasonPts);
+      this._seasonPts.geometry.dispose();this._seasonPts.material.dispose();
+      this._seasonPts=null;}
+    if(this._aoDecal){
+      if(this._aoDecal.parent)this._aoDecal.parent.remove(this._aoDecal);
+      this._aoDecal.geometry.dispose();this._aoDecal.material.dispose();
+      this._aoDecal=null;}
+    (this._glowSprites||[]).forEach(s=>{
+      if(s.parent)s.parent.remove(s);
+      if(s.material.map)s.material.map.dispose();
+      s.material.dispose();});
+    this._glowSprites.length=0;this._goalGlow=null;
+    if(this._reflRT){this._reflRT.dispose();this._reflRT=null;}
+    this._reflCam=null;this._reflRes=null;
     if(this.plateTex)this.plateTex.dispose();
     _tileTexCache.forEach(t=>t.dispose());_tileTexCache.clear();
     _pieTexCache.forEach(t=>t.dispose());_pieTexCache.clear();
@@ -5155,8 +5642,8 @@ function plateTexture(){
      of six category-coloured triangles flanking each (like the printed
      board's corner branding, wrapped around the circle) */
   const bandR=S*0.445;                       /* ~ (8.9/10.3)*(S/2): mid-band */
-  arcText('TrivialCast',bandR,Math.PI/2,'italic 700 30px Georgia,serif','rgba(255,255,255,0.92)',true);
-  arcText('TrivialCast',bandR,-Math.PI/2,'italic 700 30px Georgia,serif','rgba(255,255,255,0.92)',false);
+  arcText('Trivial · Trivial',bandR,Math.PI/2,'italic 700 30px Georgia,serif','rgba(255,255,255,0.92)',true);
+  arcText('Trivial · Trivial',bandR,-Math.PI/2,'italic 700 30px Georgia,serif','rgba(255,255,255,0.92)',false);
   const triRow=(centerAng,bottom)=>{
     const r2=bandR+30;   /* triangles sit between the text and the plate rim */
     for(let k=0;k<6;k++){
@@ -5281,6 +5768,45 @@ function sparkTexture(){
   x.fillStyle=g;x.fillRect(0,0,64,64);
   return new THREE.CanvasTexture(c);
 }
+/* v17.10: procedural tangent-space normal map (module singleton, generated
+   once). Two-octave value-noise height field -> central-difference normals.
+   Applied to every MeshStandardMaterial when the Normal-mapping toggle is on;
+   subtle relief so tiles/plate/pieces catch the key light like real moulded
+   plastic. r149 shares one uvTransform per material (map wins over normalMap
+   in its priority chain), so the texture keeps an identity matrix — any
+   material whose map has a repeat transform simply gets stretched relief,
+   which at normalScale 0.4 reads as gentle sheen variation. Harmless. */
+let _gfxNormalTex=null;
+function gfxNormalTexture(){
+  if(_gfxNormalTex)return _gfxNormalTex;
+  const S=256,c=document.createElement('canvas');c.width=c.height=S;
+  const ctx=c.getContext('2d');
+  const grid=n=>{const g=new Float32Array(n*n);for(let i=0;i<n*n;i++)g[i]=Math.random();return g;};
+  const g1=grid(17),g2=grid(35);
+  const sm=t=>t*t*(3-2*t);
+  /* bilinear sample of an n×n wrap-around grid at fractional coords (x,y)∈[0,1) */
+  const samp=(g,n,x,y)=>{
+    const fx=x*n,fy=y*n,x0=Math.floor(fx),y0=Math.floor(fy);
+    const xi=((x0%n)+n)%n,yi=((y0%n)+n)%n;
+    const xj=(xi+1)%n,yj=(yi+1)%n,tx=sm(fx-x0),ty=sm(fy-y0);
+    const a=g[yi*n+xi],b=g[yi*n+xj],cc=g[yj*n+xi],d=g[yj*n+xj];
+    return a+(b-a)*tx+(cc-a)*ty+(a-b-cc+d)*tx*ty;
+  };
+  const h=new Float32Array(S*S);
+  for(let y=0;y<S;y++)for(let x=0;x<S;x++)
+    h[y*S+x]=samp(g1,17,x/S,y/S)*0.7+samp(g2,35,x/S,y/S)*0.3;
+  const img=ctx.createImageData(S,S),dd=img.data;
+  const H=(px,py)=>h[(((py%S)+S)%S)*S+(((px%S)+S)%S)];
+  for(let y=0;y<S;y++)for(let x=0;x<S;x++){
+    const dx=(H(x-1,y)-H(x+1,y))*2.2,dy=(H(x,y-1)-H(x,y+1))*2.2;
+    const inv=1/Math.sqrt(dx*dx+dy*dy+1),i=(y*S+x)*4;
+    dd[i]=(dx*inv*0.5+0.5)*255;dd[i+1]=(dy*inv*0.5+0.5)*255;
+    dd[i+2]=(inv*0.5+0.5)*255;dd[i+3]=255;
+  }
+  ctx.putImageData(img,0,0);
+  _gfxNormalTex=new THREE.CanvasTexture(c);
+  return _gfxNormalTex;
+}
 
 /* ---------------- game state ---------------- */
 const CAST_NS='urn:x-cast:trivialcast';
@@ -5295,15 +5821,15 @@ const SLICES=5;                    /* correct answers needed per colour to unloc
 const TCirc=2*Math.PI*32, TVCirc=2*Math.PI*44;
 const G={
   /* one link, zero setup: the page decides its own role.
-     ?role=receiver / ?role=sender still force a role (used by old casts).
-     TVs (Chromecast, smart-TV browsers, big non-touch screens) become the
-     screen; phones become the controller. */
+     ?role=receiver / ?role=sender still force a role (used by old casts and
+     by the role buttons). v17.10: a SAVED role no longer forces TV mode at
+     launch — tapping "TV screen" once used to hijack every relaunch into the
+     receiver view (and left ?role=receiver stuck in the URL). Auto-detection
+     below decides instead; the role buttons still force per-session. */
   role:(function(){
     const r=new URLSearchParams(location.search).get('role');
     if(r==='receiver')return 'receiver';
     if(r)return 'sender';
-    const saved=store.get('role',''); /* manual override survives PWA relaunch */
-    if(saved==='receiver'||saved==='sender')return saved;
     const tvUA=/CrKey|Chromecast|Android TV|Apple ?TV|GoogleTV|SMART-?TV|SmartTV|Tizen|web0S|WebOS|Roku|AFT|Silk|VIDAA|PhilipsTV|MeTax|BRAVIA|SHARP|Android.*AFT/i.test(navigator.userAgent);
     const big=matchMedia('(min-width:900px) and (min-height:500px)').matches&&matchMedia('(pointer:fine)').matches;
     return(tvUA||big)?'receiver':'sender';
@@ -5435,7 +5961,7 @@ function castSend(obj){
 /* push full game state to whatever screen is attached (used on late join) */
 function syncTV(){
   if(!G.players.length)return;
-  castSend({type:'init',players:G.players.map(pubPlayer),cats:G.cats,catColors:G.catColors,piesWin:G.piesWin,catIcons:G.catIcons,icVec:vecBundle()});
+  castSend({type:'init',players:G.players.map(pubPlayer),cats:G.cats,catColors:G.catColors,piesWin:G.piesWin,catIcons:G.catIcons,icVec:vecBundle(),gfx:gfxFlags()});
   syncPawns();
   if(G.current&&G.phase!=='idle')sendTurnPacket();
 }
@@ -5484,7 +6010,7 @@ async function doCast(){
       $('#btnCast').classList.add('on');
       toast('Casting! The board is on your TV 📺');
       if(G.players.length){ /* sync current state */
-        castSend({type:'init',players:G.players.map(pubPlayer),cats:G.cats,catColors:G.catColors,piesWin:G.piesWin,catIcons:G.catIcons,icVec:vecBundle()});
+        castSend({type:'init',players:G.players.map(pubPlayer),cats:G.cats,catColors:G.catColors,piesWin:G.piesWin,catIcons:G.catIcons,icVec:vecBundle(),gfx:gfxFlags()});
         syncPawns();
         if(G.current&&G.phase!=='idle')sendTurnPacket();
       }
@@ -5502,7 +6028,7 @@ async function doCast(){
     castScanNow();
     toast('📺 Looking for your TV… open this link in the TV\'s browser (Nvidia Shield, smart TV, etc.) and it connects automatically — keep this page open.',5200);
   }else{
-    toast('📺 Open TrivialCast on your TV — this screen will connect to it automatically.');
+    toast('📺 Open Trivial on your TV — this screen will connect to it automatically.');
   }
 }
 /* force an immediate one-link scan (cast-button feedback); starts one if none running */
@@ -5543,7 +6069,7 @@ function rtcTV(){
   loadPeerJS().then(Peer=>{
     const tryId=i=>{
       const peer=new Peer(TV_IDS[i]||('trivialcast-tv-'+(i+1)),{config:RTC_CFG});
-      peer.on('open',()=>{if(!rvCastLive)rtcHint('This screen is live.<br>Open <b>TrivialCast</b> on your phone — it finds this screen automatically.');});
+      peer.on('open',()=>{if(!rvCastLive)rtcHint('This screen is live.<br>Open <b>Trivial</b> on your phone — it finds this screen automatically.');});
       peer.on('connection',conn=>{
         conn.on('open',()=>{rtcConns.push(conn);rtcHint('Phone connected — waiting for the game…');});
         conn.on('data',d=>{let m;try{m=JSON.parse(d);}catch(e){return;}rvHandle(m);});
@@ -5656,7 +6182,7 @@ function acceptGuest(conn){
     g.open=true;
     /* announce ourselves; if a game is already running, send full state so
        the guest can jump straight into the controller view */
-    try{conn.send({type:'hello',room:G.room,hostName:'TrivialCast'});}catch(e){}
+    try{conn.send({type:'hello',room:G.room,hostName:'Trivial'});}catch(e){}
     if(G.phase!=='idle')try{conn.send({type:'state',players:G.players.map(pubPlayer),cats:G.cats,catColors:G.catColors,piesWin:G.piesWin,phase:G.phase,turn:G.turn,myIdx:g.idx});}catch(e){}
     lobbyGuests();
   });
@@ -5771,6 +6297,9 @@ function guestBuildBoard(){
   loadThree().then(()=>{
     try{G.b3d=new Board3D($('#board3d'),{cats:G.cats,catIcons:G.catIcons});}
     catch(e){return;}
+    /* v17.10: apply the host's graphics flags once the board exists (the
+       init message may have arrived before this async build finished) */
+    if(G.hostGfx&&G.b3d.applyGfx)try{G.b3d.applyGfx(G.hostGfx);}catch(e){}
     (G.players||[]).forEach(p=>{
       G.b3d.addPlayer(p.id,p.color,p.piece);
       G.b3d.pawns.get(p.id).group.userData.idx=p.pos||0;
@@ -5808,6 +6337,10 @@ function guestHandle(d){
         if(iv)_vecSave();
       }
       G.players=d.players||[];
+      /* v17.10: host ships its graphics flags inside init — the guest's own
+         localStorage is untouched, so mirror the host's board settings */
+      if(d.gfx){G.hostGfx=d.gfx;
+        if(G.b3d&&G.b3d.applyGfx)try{G.b3d.applyGfx(d.gfx);}catch(e){}}
       /* a rematch (or a fresh start) resets the match — wipe the previous
          state so the 'won' guard in the turn handler can't swallow new turns */
       clearInterval(G.timerInt);
@@ -5839,7 +6372,7 @@ function guestHandle(d){
       const mine=d.playerIdx===G.myIdx;
       G.turnRoll=d.roll||0;
       const p=(G.players||[]).find(x=>x.id===d.playerIdx)||G.players[d.playerIdx]||null;
-      G.current={p,ci:Math.max(0,G.cats.indexOf(d.cat)),cat:d.cat,q:d.q};
+      G.current={p,ci:Math.max(0,G.cats.indexOf(d.cat)),cat:d.cat,q:d.q,qTr:d.qTr||null};
       G.deadline=d.deadline;G.phase=d.finals?'finals':'question';G.lastTick=-1;
       if(G.b3d&&G.b3d.setDanger)G.b3d.setDanger(false);
       $('#turnDot').style.background=p?p.color:'#8395a7';
@@ -5852,8 +6385,8 @@ function guestHandle(d){
       if(mine){
         /* this phone is on the clock — mirror the host controller UI exactly */
         wm.classList.add('hidden');
-        $('#qText').textContent=d.q.q;
-        d.q.options.forEach((opt,i)=>{
+        $('#qText').textContent=(d.qTr||d.q).q;
+        (d.qTr||d.q).options.forEach((opt,i)=>{
           const b=document.createElement('button');b.className='ans';b.textContent=opt;
           b.onclick=()=>pickAnswer(i);ans.appendChild(b);
         });
@@ -5871,11 +6404,29 @@ function guestHandle(d){
       }
       return;
     }
+    case 'qtr':{
+      /* v17.10: late translation of the current question — always store it
+         (the reveal line uses it), but only swap visible text when this phone
+         actually shows the question UI (the mine-branch renders answer buttons;
+         the wait screen leaves #answers empty) */
+      if(!m.qTr||!G.current)return;
+      G.current.qTr=m.qTr;
+      const ansEl=$('#answers');
+      if(ansEl&&ansEl.children.length){
+        const qt=$('#qText');if(qt&&m.qTr.q)qt.textContent=m.qTr.q;
+        $$('#answers .ans').forEach((b,i)=>{
+          if(m.qTr.options&&m.qTr.options[i]!=null)b.textContent=m.qTr.options[i];
+        });
+      }
+      return;
+    }
     case 'reveal':{
       clearInterval(G.timerInt);
       if(G.b3d&&G.b3d.setDanger)G.b3d.setDanger(false);
       G.phase='reveal';
       const q=(G.current&&G.current.q)||d.q;
+      /* v17.10: the revealed ANSWER TEXT may be translated (facts stay English) */
+      const qt=(G.current&&G.current.qTr)||q;
       lockAnswers();markAnswers(d.choice,d.correct);
       const wm=$('#waitMsg');wm.classList.remove('hidden');
       if(d.correct){
@@ -5884,7 +6435,7 @@ function guestHandle(d){
       }else{
         Audio_.wrong();
         if(G.b3d&&G.b3d.shake)G.b3d.shake();
-        wm.innerHTML=`<span style="color:var(--bad);font-weight:800">✘ ${d.choice<0?"Time's up!":'Not quite.'}</span> The answer was <b>${esc(q?q.options[q.answer]:'')}</b>.`;
+        wm.innerHTML=`<span style="color:var(--bad);font-weight:800">✘ ${d.choice<0?"Time's up!":'Not quite.'}</span> The answer was <b>${esc(qt?qt.options[qt.answer]:'')}</b>.`;
       }
       showNext();
       G.guestChoice=null;
@@ -6063,6 +6614,28 @@ function initLobby(){
     $('#dlgSettings').showModal();
   };
   $('#dlgClose').onclick=()=>$('#dlgSettings').close();
+  /* ---- v17.10: graphics toggles + question language ----
+     Every toggle writes through store and applies to the local board at once;
+     a 'gfx' cast message carries the new flags to the TV (which keeps its own
+     localStorage) and to every joined guest phone. */
+  const GFX_SW=[['#gfxNormal','normal'],['#gfxAO','ao'],['#gfxShadow','shadow'],
+    ['#gfxReflect','reflect'],['#gfxRim','rim'],['#gfxBloom','bloom'],['#gfxSeason','season']];
+  const syncGfxSw=()=>{const f=gfxFlags();
+    GFX_SW.forEach(([sel,k])=>{const b=$(sel);if(b)b.classList.toggle('on',!!f[k]);});};
+  syncGfxSw();
+  GFX_SW.forEach(([sel,k])=>{
+    $(sel).onclick=()=>{
+      const f=gfxFlags();f[k]=!f[k];store.set('gfx',f);
+      $(sel).classList.toggle('on',f[k]);Audio_.click();
+      if(G.b3d&&G.b3d.applyGfx)try{G.b3d.applyGfx(f);}catch(e){}  /* this phone */
+      castSend({type:'gfx',gfx:f});                               /* TV + guests */
+    };
+  });
+  const LANG_CODES=['en','es','fr','de','it','pt','nl','pl','tr','ru','ja','ko','zh'];
+  let curLang=store.get('lang','en');
+  if(LANG_CODES.indexOf(curLang)<0)curLang='en';
+  $('#selLang').value=curLang;
+  $('#selLang').onchange=e=>{store.set('lang',e.target.value);Audio_.click();};
   /* ---- v16.5: play-mode toggle + room create/join ---- */
   let pm=store.get('pm','solo');
   const setMode=m=>{
@@ -6328,7 +6901,7 @@ async function startMatch(names,cats){
   catch(e){toast('3D engine unavailable — playing without board visuals');}
   G.players.forEach(p=>{G.b3d.addPlayer(p.id,p.color,p.piece);G.b3d.pawns.get(p.id).group.userData.idx=0;});
   renderScoreboard();
-  castSend({type:'init',players:G.players.map(pubPlayer),cats:G.cats,catColors:G.catColors,piesWin:G.piesWin,catIcons:G.catIcons,icVec:vecBundle()});
+  castSend({type:'init',players:G.players.map(pubPlayer),cats:G.cats,catColors:G.catColors,piesWin:G.piesWin,catIcons:G.catIcons,icVec:vecBundle(),gfx:gfxFlags()});
   $('#btnHome').onclick=()=>{if(confirm('End this game?'))openPlayAgain(null);};
   $('#btnCast').onclick=doCast;
   $('#btnNext').onclick=()=>{Audio_.click();showNextGo();};
@@ -6353,6 +6926,10 @@ async function nextTurn(){
   const q=G.pools[cat][qi[cat]];
   (G.seenQ||(G.seenQ=new Set())).add(q.q.toLowerCase());
   G.current={p,ci,cat,q};G.phase='question';G.lastTick=-1;
+  /* v17.10: if this question is already cached in the chosen language, show
+     the translation straight away; otherwise English renders first and
+     maybeTranslateCurrent() swaps it in when the AI answer lands */
+  {const _tl=trLang();if(_tl!=='en'){const _c=trCacheGet(_tl,q.q);if(_c)G.current.qTr=_c;}}
   G.deadline=Date.now()+60000;
   G.b3d.setDanger(false);
   /* controller UI */
@@ -6360,11 +6937,11 @@ async function nextTurn(){
   $('#turnName').textContent=p.name;
   $('#turnCat').textContent=cat;
   $('#turnCat').style.color=catColor(ci);
-  $('#qText').textContent=q.q;
+  $('#qText').textContent=(G.current.qTr||q).q;
   $('#waitMsg').classList.add('hidden');
   $('#btnNext').classList.add('hidden');
   const ans=$('#answers');ans.innerHTML='';ans.classList.remove('locked');
-  q.options.forEach((opt,i)=>{
+  (G.current.qTr||q).options.forEach((opt,i)=>{
     const b=document.createElement('button');b.className='ans';b.textContent=opt;
     b.onclick=()=>pickAnswer(i);ans.appendChild(b);
   });
@@ -6376,6 +6953,7 @@ async function nextTurn(){
   armSwipeThrow(p);
   G.timerInt=setInterval(timerTick,150);
   sendTurnPacket();
+  maybeTranslateCurrent();   /* v17.10: non-blocking — English stays until it lands */
   Audio_.startMusic(musicSeed(cat,q));
 }
 /* a category's questions are used up → build a fresh set of 30 behind a
@@ -6446,8 +7024,10 @@ async function refillCategory(cat){
 }
 function sendTurnPacket(){
   if(!G.current)return;
+  /* v17.10: qTr carries the cached translation when one exists; late
+     translations go out as a separate 'qtr' packet from maybeTranslateCurrent */
   castSend({type:'turn',playerIdx:G.current.p.id,cat:G.current.cat,catColor:catColor(G.current.ci),
-    finals:G.phase==='finals',roll:G.turnRoll||0,q:G.current.q,deadline:G.deadline});
+    finals:G.phase==='finals',roll:G.turnRoll||0,q:G.current.q,qTr:G.current.qTr||null,deadline:G.deadline});
 }
 function timerTick(){
   const left=G.deadline-Date.now();
@@ -6547,6 +7127,15 @@ function throwDice(roll,root,msg,sub){
   const x=fromLeft?-S-10:W+10,y=A.top+A.h*(0.12+Math.random()*0.4);
   const vx=(fromLeft?1:-1)*W*(0.75+Math.random()*0.45);
   const vy=-A.h*(0.55+Math.random()*0.6);
+  /* v17.10: prefer the real 3D die when its canvas is available (TV mirror);
+     the wall-clamp in dt3Physics bounces it back into view like a real toss */
+  if(window.THREE&&root.querySelector('#dtCanvas')&&dt3Ensure(root)){
+    const m=root.querySelector('#dtMsg');if(m)m.classList.remove('on');
+    root.classList.add('on','flying','d3');
+    DT3.on=true;dt3Resize();
+    dt3Launch(roll,x,y,vx,vy,msg,sub);
+    return;
+  }
   dtFly(roll,root,x,y,vx,vy,msg,sub);
 }
 /* the big-screen version of the throw (receiver only) */
@@ -6555,23 +7144,321 @@ function tvThrowDice(roll){
   const pl=(RV.players||[]).find(p=>p.id===RV.lastTurn);
   throwDice(roll,root,pl?`${pl.name} threw a ${roll}!`:`Threw a ${roll}!`,'your move depends on it — good luck!');
 }
+/* ---------------- v17.10: REAL 3D dice (Three.js) + shockwave particles ----------------
+   The old dice were CSS cubes (#dtCube). Whenever Three.js is available — which
+   is always the case during gameplay, the board loads it first — we render a
+   proper rounded-corner die with inlaid pips, run rigid-body style physics
+   (gravity, restitution, friction, tumbling angular velocity) and every surface
+   impact spawns a velocity-scaled shockwave ring + spark burst. The CSS-cube
+   path below stays as the fallback for when the CDN or WebGL is unavailable. */
+const DT3={ok:false,on:false,raf:0,phase:'off',last:0,bursts:[],texDot:null,texRing:null};
+const DT3_SZ=1.5,DT3_HALF=DT3_SZ/2;                       /* die size in world units */
+/* face value → outward normal (opposite faces sum to 7, like a real die) */
+const DT3_FACE={1:[0,1,0],2:[0,0,1],3:[1,0,0],4:[-1,0,0],5:[0,0,-1],6:[0,-1,0]};
+/* pip layouts per face value, in face-local units of the pip offset */
+const DT3_PIPS={
+  1:[[0,0]],
+  2:[[-1,-1],[1,1]],
+  3:[[-1,-1],[0,0],[1,1]],
+  4:[[-1,-1],[-1,1],[1,-1],[1,1]],
+  5:[[-1,-1],[-1,1],[0,0],[1,-1],[1,1]],
+  6:[[-1,-1],[-1,0],[-1,1],[1,-1],[1,0],[1,1]]
+};
+/* soft radial sprite (sparks) and annulus (shockwave ring), built once */
+function dt3MakeTextures(){
+  if(DT3.texDot)return;
+  let c=document.createElement('canvas');c.width=c.height=64;
+  let x=c.getContext('2d');
+  let g=x.createRadialGradient(32,32,0,32,32,32);
+  g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(0.4,'rgba(255,255,255,.65)');g.addColorStop(1,'rgba(255,255,255,0)');
+  x.fillStyle=g;x.fillRect(0,0,64,64);
+  DT3.texDot=new THREE.CanvasTexture(c);
+  c=document.createElement('canvas');c.width=c.height=128;
+  x=c.getContext('2d');
+  g=x.createRadialGradient(64,64,0,64,64,64);
+  g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(0.62,'rgba(255,255,255,0)');
+  g.addColorStop(0.78,'rgba(255,255,255,.95)');g.addColorStop(0.9,'rgba(255,255,255,.35)');g.addColorStop(1,'rgba(255,255,255,0)');
+  x.fillStyle=g;x.fillRect(0,0,128,128);
+  DT3.texRing=new THREE.CanvasTexture(c);
+}
+/* rounded-corner die: BoxGeometry whose vertices are pushed onto a sphere of
+   radius R around the inner box — analytic normals keep the fillets smooth.
+   Pips are dark lens-shaped dots sitting in each face. */
+function dt3BuildDie(){
+  const R=0.24,H=DT3_HALF;
+  const geo=new THREE.BoxGeometry(DT3_SZ,DT3_SZ,DT3_SZ,9,9,9);
+  const pos=geo.attributes.position,nor=geo.attributes.normal;
+  const v=new THREE.Vector3();
+  for(let i=0;i<pos.count;i++){
+    v.fromBufferAttribute(pos,i);
+    const cx=Math.max(-H+R,Math.min(H-R,v.x)),cy=Math.max(-H+R,Math.min(H-R,v.y)),cz=Math.max(-H+R,Math.min(H-R,v.z));
+    const dx=v.x-cx,dy=v.y-cy,dz=v.z-cz,len=Math.hypot(dx,dy,dz)||1;
+    pos.setXYZ(i,cx+dx/len*R,cy+dy/len*R,cz+dz/len*R);
+    nor.setXYZ(i,dx/len,dy/len,dz/len);
+  }
+  const grp=new THREE.Group();
+  grp.add(new THREE.Mesh(geo,new THREE.MeshPhongMaterial({color:0xf5f7ff,specular:0xaab4d8,shininess:64})));
+  dt3MakeTextures();
+  const pipGeo=new THREE.SphereGeometry(0.125,14,10);
+  const pipMat=new THREE.MeshPhongMaterial({color:0x171a26,specular:0x4a5068,shininess:90});
+  for(let val=1;val<=6;val++){
+    const n=DT3_FACE[val];
+    const ax=n[0]?0:n[1]?1:2;                       /* face axis index */
+    const ti=ax===0?[2,1]:ax===1?[0,2]:[0,1];       /* the two tangent axes */
+    DT3_PIPS[val].forEach(([u,v2])=>{
+      const p=[0,0,0];p[ax]=H*0.995;p[ti[0]]=u*0.36;p[ti[1]]=v2*0.36;
+      const m=new THREE.Mesh(pipGeo,pipMat);
+      m.position.set(p[0],p[1],p[2]);
+      const sc=[1,1,1];sc[ax]=0.45;m.scale.set(sc[0],sc[1],sc[2]);  /* inlaid-dot look */
+      grp.add(m);
+    });
+  }
+  return grp;
+}
+/* one-time scene setup into the overlay canvas. Returns false when WebGL or
+   Three.js is unavailable — callers then use the CSS-cube fallback. */
+function dt3Ensure(root){
+  if(!window.THREE)return false;
+  if(DT3.ok)return true;
+  const cv=root.querySelector('#dtCanvas');if(!cv)return false;
+  try{
+    DT3.ren=new THREE.WebGLRenderer({canvas:cv,alpha:true,antialias:true});
+    DT3.ren.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+    DT3.scene=new THREE.Scene();
+    DT3.cam=new THREE.PerspectiveCamera(40,window.innerWidth/Math.max(1,window.innerHeight),0.1,120);
+    DT3.cam.position.set(0,0,16);
+    DT3.scene.add(new THREE.AmbientLight(0xcdd6ff,0.9));
+    const key=new THREE.DirectionalLight(0xffffff,0.95);key.position.set(4,7,9);DT3.scene.add(key);
+    const fill=new THREE.DirectionalLight(0x8fa2ff,0.4);fill.position.set(-6,-3,4);DT3.scene.add(fill);
+    DT3.die=dt3BuildDie();DT3.scene.add(DT3.die);
+    DT3.vel=new THREE.Vector3();DT3.ang=new THREE.Vector3();
+    DT3.ok=true;
+    window.addEventListener('resize',()=>{if(DT3.on)dt3Resize();});
+    return true;
+  }catch(e){return false;}
+}
+function dt3Resize(){
+  if(!DT3.ok)return;
+  const w=window.innerWidth,h=Math.max(1,window.innerHeight);
+  DT3.ren.setSize(w,h,false);
+  DT3.cam.aspect=w/h;DT3.cam.updateProjectionMatrix();
+}
+/* screen-px → world mapping: the camera frustum at z=0 covers the whole
+   viewport, so one scale factor converts any pixel to world units. */
+function dt3Scale(){return (2*16*Math.tan(20*Math.PI/180))/Math.max(1,window.innerHeight);}
+function dt3Wx(px){return (px-window.innerWidth/2)*dt3Scale();}
+function dt3Wy(py){return (window.innerHeight/2-py)*dt3Scale();}
+/* park the die at a screen position with a presentation tilt */
+function dt3Place(px,py){
+  if(!DT3.ok)return;
+  DT3.die.position.set(dt3Wx(px),dt3Wy(py),0);
+  DT3.die.quaternion.setFromEuler(new THREE.Euler(-0.42,0.55,0.08));
+  DT3.vel.set(0,0,0);DT3.ang.set(0,0,0);
+  DT3.phase='idle';
+}
+/* shockwave burst at a world point: expanding ring + spark spray.
+   strength 0..1 scales size/speed/opacity with the impact velocity. */
+function dt3Burst(x,y,nx,ny,strength,warm){
+  if(!DT3.ok||DT3.bursts.length>7)return;
+  const s=Math.max(0.15,Math.min(1,strength));
+  const col=warm?0xffe6ae:0xc4d6ff;
+  /* ring */
+  const ring=new THREE.Mesh(new THREE.PlaneGeometry(1,1),
+    new THREE.MeshBasicMaterial({map:DT3.texRing,color:col,transparent:true,opacity:0.85*s+0.15,
+      blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
+  ring.position.set(x,y,0.02);
+  DT3.scene.add(ring);
+  DT3.bursts.push({kind:'ring',mesh:ring,t:0,life:0.42,size:(0.5+s*1.5)*(nx?1:1),op:0.85*s+0.15});
+  /* sparks */
+  const N=10,g=new THREE.BufferGeometry(),posArr=new Float32Array(N*3),vel=[];
+  for(let i=0;i<N;i++){
+    posArr[i*3]=x;posArr[i*3+1]=y;posArr[i*3+2]=0.02;
+    const a=Math.random()*Math.PI*2,sp=(1.5+s*4.5)*(0.4+Math.random()*0.8);
+    vel.push(new THREE.Vector3(Math.cos(a)*sp*(nx?1:0.6)+nx*s*3,Math.abs(Math.sin(a))*sp*0.7+s*2.2,Math.random()*0.6));
+  }
+  g.setAttribute('position',new THREE.BufferAttribute(posArr,3));
+  const pm=new THREE.PointsMaterial({map:DT3.texDot,color:col,size:0.16+s*0.22,transparent:true,
+    opacity:0.9*s+0.1,blending:THREE.AdditiveBlending,depthWrite:false,sizeAttenuation:true});
+  const pts=new THREE.Points(g,pm);
+  DT3.scene.add(pts);
+  DT3.bursts.push({kind:'spark',mesh:pts,t:0,life:0.55,vel,grav:9});
+}
+/* launch the die from a screen position with a swipe velocity (px/s).
+   Falls through to the physics loop; resolves into dt3Settle → message. */
+function dt3Launch(roll,px,py,vxPx,vyPx,msg,sub){
+  const s=dt3Scale();
+  return dt3LaunchAt(roll,dt3Wx(px),dt3Wy(py),vxPx*s,-vyPx*s,msg,sub);
+}
+/* world-space core: position + velocity already in world units (y up) */
+function dt3LaunchAt(roll,wx,wy,vwx,vwy,msg,sub){
+  if(!DT3.ok)return false;
+  const cl=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+  DT3.phase='fly';DT3.t0=performance.now();DT3.bounces=0;DT3.roll=roll||1;
+  DT3.msg=msg||'';DT3.sub=sub||'';
+  DT3.die.position.set(wx,wy,0);
+  const sp=Math.hypot(vwx,vwy);
+  DT3.vel.set(cl(vwx,-46,46),cl(vwy,7,48),0);          /* world-unit clamps */
+  DT3.ang.set((Math.random()<0.5?-1:1)*(4+sp*0.3+Math.random()*4),
+              (Math.random()<0.5?-1:1)*(3+sp*0.25+Math.random()*3),
+              (Math.random()<0.5?-1:1)*(2+sp*0.2+Math.random()*3));
+  DT3.settle=null;
+  if(!DT3.raf){DT3.last=performance.now();DT3.raf=requestAnimationFrame(dt3Frame);}
+  return true;
+}
+/* idle bobbing while the player aims their swipe */
+function dt3IdleStart(){
+  if(!DT3.ok)return;
+  DT3.phase='idle';DT3.idleT0=performance.now();
+  if(!DT3.raf){DT3.last=performance.now();DT3.raf=requestAnimationFrame(dt3Frame);}
+}
+/* the physics + render loop: flight, bounces, shockwaves, settle, idle */
+function dt3Frame(now){
+  DT3.raf=requestAnimationFrame(dt3Frame);
+  const dt=Math.min(0.034,Math.max(0.001,(now-DT3.last)/1000));DT3.last=now;
+  if(DT3.phase==='idle'){
+    const t=(now-DT3.idleT0)/1000;
+    DT3.die.position.y+=Math.sin(t*2.2)*0.0035;
+    const dq=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),dt*0.7);
+    DT3.die.quaternion.premultiply(dq);
+  }else if(DT3.phase==='fly'){
+    dt3Physics(dt,now);
+  }else if(DT3.phase==='settle'){
+    dt3SettleStep(now);
+  }
+  /* shockwave bursts always animate */
+  for(let i=DT3.bursts.length-1;i>=0;i--){
+    const b=DT3.bursts[i];b.t+=dt;
+    const k=Math.min(1,b.t/b.life);
+    if(b.kind==='ring'){
+      const sc=b.size*(0.25+k*1.15);
+      b.mesh.scale.set(sc,sc,1);
+      b.mesh.material.opacity=b.op*(1-k)*(1-k);
+    }else{
+      const p=b.mesh.geometry.attributes.position;
+      for(let j=0;j<b.vel.length;j++){
+        b.vel[j].y-=b.grav*dt;
+        p.setXYZ(j,p.getX(j)+b.vel[j].x*dt,p.getY(j)+b.vel[j].y*dt,p.getZ(j)+b.vel[j].z*dt);
+      }
+      p.needsUpdate=true;
+      b.mesh.material.opacity=Math.max(0,0.95*(1-k));
+    }
+    if(k>=1){
+      DT3.scene.remove(b.mesh);
+      if(b.mesh.geometry)b.mesh.geometry.dispose();
+      if(b.mesh.material&&b.mesh.material!==DT3.texRing)b.mesh.material.dispose();
+      DT3.bursts.splice(i,1);
+    }
+  }
+  DT3.ren.render(DT3.scene,DT3.cam);
+}
+/* rigid-body-ish integration: gravity, floor/wall/ceiling bounces with
+   restitution + friction, impact-driven angular kicks, shockwave on impact */
+function dt3Physics(dt,now){
+  const s=dt3Scale(),A=dtArea();
+  const G=30;                                          /* world units/s² */
+  const floorY=dt3Wy(A.bot)+DT3_HALF;                  /* die centre when resting */
+  const wallX=(window.innerWidth/2-10)*s-DT3_HALF;
+  const ceilY=dt3Wy(A.top)-DT3_HALF*0.4;
+  const p=DT3.die.position,v=DT3.vel,q=DT3.die.quaternion;
+  v.y-=G*dt;
+  p.x+=v.x*dt;p.y+=v.y*dt;
+  /* angular integration (world-space omega) */
+  const aw=DT3.ang.length();
+  if(aw>1e-4){
+    const dq=new THREE.Quaternion().setFromAxisAngle(DT3.ang.clone().normalize(),aw*dt);
+    q.premultiply(dq);
+  }
+  const impact=(speed,warm)=>{
+    DT3.bounces++;
+    Audio_.hop();buzz(Math.round(8+Math.min(16,speed*1.4)));
+    dt3Burst(p.x,p.y-DT3_HALF*(warm?1:0),warm?0:(p.x>0?-1:1),warm?1:0,Math.min(1,speed/14),!!warm);
+  };
+  /* floor */
+  if(p.y<floorY){
+    p.y=floorY;
+    const imp=Math.abs(v.y);
+    v.y=imp*0.46;v.x*=0.82;v.z*=0.82;
+    DT3.ang.multiplyScalar(0.62);
+    DT3.ang.x+=(Math.random()-0.5)*4+imp*0.5;
+    DT3.ang.z+=(Math.random()-0.5)*4-imp*(v.x>0?0.4:-0.4);
+    if(imp>1.6)impact(imp,true);
+  }
+  /* walls */
+  if(p.x<-wallX){p.x=-wallX;const imp=Math.abs(v.x);v.x=imp*0.58;DT3.ang.y+=(Math.random()-0.5)*5;if(imp>1.6)impact(imp,false);}
+  else if(p.x>wallX){p.x=wallX;const imp=Math.abs(v.x);v.x=-imp*0.58;DT3.ang.y+=(Math.random()-0.5)*5;if(imp>1.6)impact(imp,false);}
+  /* soft ceiling — keep the die inside the game window */
+  if(p.y>ceilY){p.y=ceilY;v.y=-Math.abs(v.y)*0.4;}
+  /* sleep → settle: enough bounces, slow, near the floor */
+  const el=now-DT3.t0;
+  if(DT3.bounces>=2&&el>1100&&v.length()<2.1&&DT3.ang.length()<2.6){
+    dt3BeginSettle();
+  }else if(el>5200){
+    dt3BeginSettle();                                  /* hard time limit */
+  }
+}
+/* glide + slerp onto the rolled face, then show the result message */
+function dt3BeginSettle(){
+  const A=dtArea(),s=dt3Scale();
+  const n=new THREE.Vector3().fromArray(DT3_FACE[DT3.roll]||DT3_FACE[1]);
+  /* smallest correction that brings the rolled face to a tilted camera-facing
+     direction, so the result is always readable on the big screen */
+  const cur=n.clone().applyQuaternion(DT3.die.quaternion);
+  const tgt=new THREE.Vector3(0,0.3,1).normalize();
+  const dq=new THREE.Quaternion().setFromUnitVectors(cur,tgt);
+  DT3.settle={
+    t0:performance.now(),life:480,
+    q0:DT3.die.quaternion.clone(),
+    q1:dq.multiply(DT3.die.quaternion.clone()),
+    p0:DT3.die.position.clone(),
+    p1:new THREE.Vector3(dt3Wx(A.W/2),dt3Wy(A.top+(A.bot-A.top)*0.56)+DT3_HALF*0.2,0)
+  };
+  DT3.phase='settle';
+}
+function dt3SettleStep(now){
+  const st=DT3.settle;
+  const k=Math.min(1,(now-st.t0)/st.life),e=1-Math.pow(1-k,3);
+  DT3.die.quaternion.copy(st.q0).slerp(st.q1,e);
+  DT3.die.position.lerpVectors(st.p0,st.p1,e);
+  if(k>=1){
+    DT3.phase='done';
+    const root=document.querySelector('#diceThrow'),m=root&&root.querySelector('#dtMsg');
+    if(m){m.innerHTML=DT3.msg?`${esc(DT3.msg)}${DT3.sub?`<small>${esc(DT3.sub)}</small>`:''}`:'';m.classList.add('on');}
+    Audio_.thud();buzz([26,44,30]);
+    dt3Burst(DT3.die.position.x,DT3.die.position.y-DT3_HALF,0,1,0.5,true);
+    clearTimeout(dtTimer);
+    dtTimer=setTimeout(()=>{
+      const r2=document.querySelector('#diceThrow');
+      if(r2){r2.classList.remove('on','flying','d3');const m2=r2.querySelector('#dtMsg');if(m2)m2.classList.remove('on');}
+      DT3.on=false;DT3.phase='off';
+      cancelAnimationFrame(DT3.raf);DT3.raf=0;
+    },1500);
+  }
+}
 /* phone: arm the overlay and wait for the player to swipe the dice away */
 function armSwipeThrow(p){
   const root=$('#diceThrow');if(!root)return;
-  cancelAnimationFrame(dtRaf);clearTimeout(dtTimer);
+  cancelAnimationFrame(dtRaf);clearTimeout(dtTimer);cancelAnimationFrame(DT3.raf);DT3.raf=0;
   const prompt=root.querySelector('#dtPrompt'),m=root.querySelector('#dtMsg');
   if(m)m.classList.remove('on');
   if(prompt)prompt.innerHTML=`<b>${esc(p.name)}</b> — it's your throw!<small>⬆ swipe up to throw the dice</small>`;
   root.classList.add('on','armed');root.classList.remove('flying');
-  /* park the cube inside the game window, bobbing, ready to be flicked */
-  const scene=root.querySelector('#dtScene'),cube=root.querySelector('#dtCube');
-  if(scene&&cube){
-    const A=dtArea();
-    scene.style.transform=`translate(${A.W/2-52}px,${A.top+A.h*0.62}px)`;
-    cube.style.transform='rotateX(-22deg) rotateY(28deg)';
-  }
   dtSwipe={p,sx:0,sy:0,st:0,moved:0,active:false};
   if(!dtWired){dtWired=true;wireSwipeThrow(root);}
+  const A=dtArea();
+  if(window.THREE&&dt3Ensure(root)){
+    /* v17.10: real 3D die — parked centre-stage, bobbing, ready to be flicked */
+    root.classList.add('d3');DT3.on=true;dt3Resize();
+    dt3Place(A.W/2,A.top+A.h*0.62);
+    dt3IdleStart();
+  }else{
+    /* fallback: the old CSS cube (no Three.js / no WebGL) */
+    root.classList.remove('d3');DT3.on=false;
+    const scene=root.querySelector('#dtScene'),cube=root.querySelector('#dtCube');
+    if(scene&&cube){
+      scene.style.transform=`translate(${A.W/2-52}px,${A.top+A.h*0.62}px)`;
+      cube.style.transform='rotateX(-22deg) rotateY(28deg)';
+    }
+  }
 }
 /* pointer tracking: drag the cube with the finger, launch it with the swipe's speed */
 function wireSwipeThrow(root){
@@ -6588,17 +7475,28 @@ function wireSwipeThrow(root){
     if(!dtSwipe||!dtSwipe.active)return;
     const dx=e.clientX-dtSwipe.lxSafe,dy=e.clientY-dtSwipe.lySafe;
     dtSwipe.moved+=Math.abs(dx)+Math.abs(dy);
-    const scene=sceneOf(root);
-    if(scene){
-      const mt=/translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(scene.style.transform||'');
-      let cx=mt?parseFloat(mt[1]):0,cy=mt?parseFloat(mt[2]):0;
-      /* v17.7: dragging may only move the cube inside the game window */
-      const A=dtArea();
-      cx=Math.max(A.W*0.02,Math.min(A.W-84-A.W*0.02,cx+dx));
-      cy=Math.max(A.top+6,Math.min(A.bot-96,cy+dy));
-      scene.style.transform=`translate(${cx}px,${cy}px)`;
-      const cube=cubeOf(root);
-      if(cube)cube.style.transform=`rotateX(${-22-dy*0.5}deg) rotateY(${28+dx*0.5}deg)`;
+    /* v17.10: in 3D mode drag the real die itself (world units, same
+       game-window clamps as the physics loop) */
+    if(root.classList.contains('d3')&&DT3.ok&&DT3.phase==='idle'){
+      const A=dtArea(),s=dt3Scale();
+      const wallX=(window.innerWidth/2-10)*s-DT3_HALF;
+      let wx=DT3.die.position.x+dx*s,wy=DT3.die.position.y-dy*s;
+      wx=Math.max(-wallX,Math.min(wallX,wx));
+      wy=Math.max(dt3Wy(A.bot)+DT3_HALF,Math.min(dt3Wy(A.top)-DT3_HALF*0.4,wy));
+      DT3.die.position.set(wx,wy,0);
+    }else{
+      const scene=sceneOf(root);
+      if(scene){
+        const mt=/translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(scene.style.transform||'');
+        let cx=mt?parseFloat(mt[1]):0,cy=mt?parseFloat(mt[2]):0;
+        /* v17.7: dragging may only move the cube inside the game window */
+        const A=dtArea();
+        cx=Math.max(A.W*0.02,Math.min(A.W-84-A.W*0.02,cx+dx));
+        cy=Math.max(A.top+6,Math.min(A.bot-96,cy+dy));
+        scene.style.transform=`translate(${cx}px,${cy}px)`;
+        const cube=cubeOf(root);
+        if(cube)cube.style.transform=`rotateX(${-22-dy*0.5}deg) rotateY(${28+dx*0.5}deg)`;
+      }
     }
     dtSwipe.lxSafe=e.clientX;dtSwipe.lySafe=e.clientY;
   });
@@ -6622,12 +7520,20 @@ function wireSwipeThrow(root){
     let vx=Math.max(-2.6,Math.min(2.6,dx/secs/220))*window.innerWidth;
     let vy=Math.max(-3.2,Math.min(-0.6,dy/secs/260-1.1))*window.innerHeight;
     if(Math.abs(vx)<window.innerWidth*0.25)vx=(dx>=0?1:-1)*window.innerWidth*0.45;
-    root.classList.remove('armed');
+    root.classList.remove('armed');root.classList.add('flying');
     const prompt=root.querySelector('#dtPrompt');if(prompt)prompt.innerHTML='';
     Audio_.whoosh();buzz(38);
     castSend({type:'throw',playerIdx:p.id,roll:G.turnRoll||0});
-    dtFly(G.turnRoll||1+Math.floor(Math.random()*6),root,px,py,vx,vy,
-      `${p.name} threw a ${G.turnRoll}!`,'answer correctly to move that many spaces');
+    const roll=G.turnRoll||1+Math.floor(Math.random()*6);
+    const msg=`${p.name} threw a ${roll}!`,sub='answer correctly to move that many spaces';
+    /* v17.10: launch the REAL 3D die from where it rests (world units);
+       the CSS cube stays as the fallback when Three.js is unavailable */
+    if(DT3.on&&DT3.ok&&DT3.phase==='idle'){
+      const s=dt3Scale();
+      dt3LaunchAt(roll,DT3.die.position.x,DT3.die.position.y,vx*s,-vy*s,msg,sub);
+    }else{
+      dtFly(roll,root,px,py,vx,vy,msg,sub);
+    }
   };
   root.addEventListener('pointerup',release);
   root.addEventListener('pointercancel',()=>{if(dtSwipe)dtSwipe.active=false;});
@@ -6718,7 +7624,7 @@ function pickAnswer(i){
       Audio_.wrong();G.b3d.shake();
       {const vp=spacePos(p.pos);
        G.b3d.burst({x:vp.x,y:0.35,z:vp.z},{n:34,colors:[0x8395a7,0x576574],speed:1.1,up:0.7,life:0.9,grav:1.6});}
-      wm.innerHTML=`<span style="color:var(--bad);font-weight:800">✘ Not quite.</span> The answer was <b>${esc(q.options[q.answer])}</b>.`;
+      wm.innerHTML=`<span style="color:var(--bad);font-weight:800">✘ Not quite.</span> The answer was <b>${esc(((G.current.qTr||q).options)[q.answer])}</b>.`;
       showNext();
     }
   }
@@ -6737,7 +7643,7 @@ function timeUp(){
     G.finals.pending=G.current.p.id;G.finals.qs=[];G.finals.got=0;
     wm.innerHTML=`<span style="color:var(--warn);font-weight:800">⏰ Time's up!</span> The finals set resets — a fresh set of 3 awaits on the next turn.`;
   }else{
-    wm.innerHTML=`<span style="color:var(--warn);font-weight:800">⏰ Time's up!</span> The answer was <b>${esc(G.current.q.options[G.current.q.answer])}</b>.`;
+    wm.innerHTML=`<span style="color:var(--warn);font-weight:800">⏰ Time's up!</span> The answer was <b>${esc(((G.current.qTr||G.current.q).options)[G.current.q.answer])}</b>.`;
   }
   castSend({type:'reveal',choice:-1,correct:false,q:G.current.q});
   renderScoreboard();showNext();
@@ -6823,17 +7729,19 @@ function askFinalsQ(){
   if(!q)return;
   G.current={p,ci:-1,cat:'THE FINALS',q};
   G.phase='finals';G.lastTick=-1;
+  /* v17.10: show a cached translation straight away when one exists */
+  {const _tl=trLang();if(_tl!=='en'){const _c=trCacheGet(_tl,q.q);if(_c)G.current.qTr=_c;}}
   G.deadline=Date.now()+60000;
   G.b3d.setDanger(false);
   $('#turnDot').style.background=p.color;
   $('#turnName').textContent=p.name;
   $('#turnCat').textContent='🏆 THE FINALS';
   $('#turnCat').style.color='#ffd166';
-  $('#qText').textContent=q.q;
+  $('#qText').textContent=(G.current.qTr||q).q;
   $('#waitMsg').classList.add('hidden');
   $('#btnNext').classList.add('hidden');
   const ans=$('#answers');ans.innerHTML='';ans.classList.remove('locked');
-  q.options.forEach((opt,i)=>{
+  (G.current.qTr||q).options.forEach((opt,i)=>{
     const b=document.createElement('button');b.className='ans';b.textContent=opt;
     b.onclick=()=>pickAnswer(i);ans.appendChild(b);
   });
@@ -6841,6 +7749,7 @@ function askFinalsQ(){
   G.b3d.focusOn(p.id);
   G.timerInt=setInterval(timerTick,150);
   sendTurnPacket();
+  maybeTranslateCurrent();   /* v17.10: non-blocking — English stays until it lands */
   Audio_.startMusic(musicSeed('The Finals',q));
 }
 function nextFinals(){
@@ -6925,7 +7834,7 @@ function initReceiver(){
   document.body.innerHTML=`
     <div id="tv">
       <div id="tvHud" class="hidden">
-        <div id="tvTop"><div id="tvTitle">TRIVIA CAST</div><div id="tvScore"></div></div>
+        <div id="tvTop"><div id="tvTitle">TRIVIAL</div><div id="tvScore"></div></div>
         <div id="tvCenter">
           <div id="tvCat"></div>
           <div id="tvQ"></div>
@@ -6946,6 +7855,8 @@ function initReceiver(){
       <div id="tvPies"></div>
       <div id="tvGen" class="hidden"><div class="spin" style="margin:0"></div><div>Please wait, generating new questions…</div></div>
       <div id="diceThrow" aria-hidden="true">
+        <!-- v17.10: real 3D dice render here on the TV too -->
+        <canvas id="dtCanvas" aria-hidden="true"></canvas>
         <div id="dtScene">
           <div id="dtCube">
             <div class="dtFace df1"><i></i></div>
@@ -6959,9 +7870,9 @@ function initReceiver(){
         <div id="dtPrompt"></div>
         <div id="dtMsg"></div>
       </div>
-      <div id="tvConnect"><div class="big">TRIVIA CAST</div>
+      <div id="tvConnect"><div class="big">TRIVIAL</div>
         <div class="spin" style="margin:30px auto 0"></div>
-        <div class="hint" id="tvConnectHint" style="margin-top:26px">This screen is live.<br>Open <b>TrivialCast</b> on your phone — it finds this screen automatically.</div>
+        <div class="hint" id="tvConnectHint" style="margin-top:26px">This screen is live.<br>Open <b>Trivial</b> on your phone — it finds this screen automatically.</div>
         <div class="hint" style="font-size:1.8vmin;opacity:.7;margin-top:10px"><a href="?role=sender" style="color:#00d2ff">This is actually a phone? Tap here for the controller view.</a></div></div>
     </div>`;
   const st=document.createElement('style');
@@ -7072,6 +7983,10 @@ function rvInit(m){
       if(pos>0){const v=spacePos(pos);G.r3d.pawns.get(p.id).group.position.set(v.x,0.14,v.z);}
     });
   }
+  /* v17.10: the host ships its graphics flags inside every init — apply them
+     AFTER any board rebuild above so a freshly-built board (which read the
+     Shield's own localStorage defaults) picks up the party's settings */
+  if(m.gfx&&G.r3d&&G.r3d.applyGfx)try{G.r3d.applyGfx(m.gfx);}catch(e){}
   rvScore(m.players);
 }
 function rvScore(players){
@@ -7103,11 +8018,14 @@ function rvTurn(m){
   const pl=RV.players.find(p=>p.id===m.playerIdx);
   rvEl('tvCat').textContent=m.cat;
   rvEl('tvCat').style.color=m.catColor;
-  rvEl('tvQ').textContent=m.q.q;
+  /* v17.10: qTr carries the host's cached translation of question+options —
+     render it when present, otherwise English (facts stay English) */
+  const tq=m.qTr||m.q;
+  rvEl('tvQ').textContent=tq.q;
   rvEl('tvFact').textContent='';
   rvEl('tvTimer').style.visibility='visible';
   const opts=rvEl('tvOpts');opts.innerHTML='';
-  m.q.options.forEach((o,i)=>{
+  tq.options.forEach((o,i)=>{
     const d=document.createElement('div');d.className='opt';d.textContent=o;opts.appendChild(d);
   });
   G.r3d.setCatTint(m.catColor);
@@ -7188,6 +8106,18 @@ function rvHandle(m){
     case 'gen':{const g=rvEl('tvGen');g.classList.toggle('hidden',!m.on);
       /* v17.1 — surface the host's live AI status on the big screen */
       const gt=g.children[1];if(gt&&m.msg)gt.textContent=m.msg;break;}
+    case 'gfx':/* v17.10: host pushed new graphics flags (Shield keeps its own
+                  localStorage, so the phone is the source of truth) */
+      if(m.gfx&&G.r3d&&G.r3d.applyGfx)try{G.r3d.applyGfx(m.gfx);}catch(e){}break;
+    case 'qtr':/* v17.10: late translation of the CURRENT question — swap the TV's
+                  copy in place. Options stay index-aligned, so the reveal
+                  highlighting (by answer index) remains correct either way. */
+      if(m.qTr&&RV.lastTurn>=0){
+        const qt=rvEl('tvQ');if(qt&&m.qTr.q)qt.textContent=m.qTr.q;
+        const os=rvEl('tvOpts').children;
+        for(let i=0;i<os.length&&i<(m.qTr.options||[]).length;i++)
+          if(m.qTr.options[i])os[i].textContent=m.qTr.options[i];
+      }break;
     case 'win':rvWin(m);break;
   }
 }
@@ -7239,6 +8169,7 @@ window.addEventListener('load',()=>{
   /* semi-visible build tag so it is always clear which version is running */
   $('#appVer').textContent='v'+APP_VERSION;
   $('#tvVer').textContent='v'+APP_VERSION;
+  const lv=$('#lobbyVer');if(lv)lv.textContent='Trivial v'+APP_VERSION;
   if(G.role==='receiver'){
     rvKeepAlive();   /* v17.2 — keep the board rendering while the phone is used/locked */
     /* v17.9: RemoteDisplay mode — this page runs inside a Cast virtual display
