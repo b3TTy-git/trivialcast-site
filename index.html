@@ -45,6 +45,15 @@ input:focus,select:focus{border-color:var(--accent)}
    too faint (opacity .4) and the lobby had none at all */
 .verchip{display:inline-block;margin-top:14px;font-size:12.5px;font-weight:700;letter-spacing:.6px;
   color:#aab4e8;background:rgba(30,38,74,.78);border:1px solid #3a4580;border-radius:999px;padding:5px 14px}
+/* v17.12: the app icon as a soft background watermark at the top of the lobby —
+   z-index:-1 keeps it behind every card/text but above the page gradient, and a
+   radial mask fades its edges so it blends into the backdrop. */
+#screen-lobby{position:relative}
+#screen-lobby::before{content:'';position:absolute;z-index:-1;top:-24px;left:50%;
+  transform:translateX(-50%);width:min(80vw,360px);height:min(80vw,360px);
+  background:url('icon-512.png') center/contain no-repeat;opacity:.22;pointer-events:none;
+  -webkit-mask-image:radial-gradient(circle at 50% 45%,#000 35%,transparent 70%);
+  mask-image:radial-gradient(circle at 50% 45%,#000 35%,transparent 70%)}
 .card{background:linear-gradient(180deg,var(--card),var(--card2));border:1px solid #2c3563;border-radius:var(--r);
   padding:18px;width:100%;max-width:480px;margin-top:16px;box-shadow:0 12px 40px rgba(0,0,0,.35)}
 .card h3{font-size:15px;text-transform:uppercase;letter-spacing:1.5px;color:var(--dim);margin-bottom:12px}
@@ -396,7 +405,11 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
 
   <div class="card">
     <h3>AI question writer</h3>
-    <div class="help">Cloud AI writes your questions out of the box (a free key is built in) — or switch to Local AI running on your own PC. Provider, server IP, API key &amp; model are all configured in Settings.</div>
+    <div class="seg" id="segProviderLobby">
+      <button data-p="gemini" class="on">Cloud AI ☁</button>
+      <button data-p="ninfer">Local AI 🏠</button>
+    </div>
+    <div class="help" style="margin-top:10px">Cloud AI writes your questions out of the box (a free key is built in) — or run Local AI on your own PC. Server IP, API key &amp; model are configured in Settings.</div>
     <button class="btn ghost" id="btnAiSettings" style="margin-top:10px">⚙️ Configure AI in Settings</button>
   </div>
 
@@ -566,9 +579,11 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
       <button data-p="gemini" class="on">Cloud AI ☁</button>
       <button data-p="ninfer">Local AI 🏠</button>
     </div>
-    <label class="f">Local AI server IP (used by Local AI only)</label>
-    <input id="aiHost" placeholder="192.168.1.2" autocomplete="off">
-    <div class="help" style="margin-top:6px">The address of the PC running your AI server — port 8088 is used automatically. Leave the default unless your PC has a different address.</div>
+    <div id="aiLocalOnly">
+      <label class="f">Local AI server IP (used by Local AI only)</label>
+      <input id="aiHost" placeholder="192.168.1.2" autocomplete="off">
+      <div class="help" style="margin-top:6px">The address of the PC running your AI server — port 8088 is used automatically. Leave the default unless your PC has a different address.</div>
+    </div>
     <label class="f">API key (optional — Cloud AI has a free one built in)</label>
     <input id="apiKey" type="password" placeholder="Paste your API key (blank = offline bank)" autocomplete="off">
     <label class="f">Model (optional)</label>
@@ -633,7 +648,7 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
 <script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
 <script>
 'use strict';
-const APP_VERSION='17.11'; /* keep in sync with build.gradle versionName + sw.js CACHE */
+const APP_VERSION='17.12'; /* keep in sync with build.gradle versionName + sw.js CACHE */
 /* ============================================================
    TRIVIALCAST — game code
    Sections: util · audio · questions(AI+bank) · 3D board ·
@@ -6599,13 +6614,18 @@ function initLobby(){
   });
   let prov=store.get('prov','gemini');
   if(!PROVIDERS[prov])prov='gemini';
-  $$('#segProvider button').forEach(b=>{
-    b.classList.toggle('on',b.dataset.p===prov);
-    b.onclick=()=>{prov=b.dataset.p;store.set('prov',prov);
-      $$('#segProvider button').forEach(x=>x.classList.toggle('on',x===b));
-      $('#keyHelp').textContent=PROVIDERS[prov].hint;Audio_.click();};
+  /* v17.12: the provider toggle now exists in two places (lobby card + Settings).
+     One shared setter keeps both button rows, the hint text and the Local-AI-only
+     fields in sync — those fields are hidden while Cloud AI is selected. */
+  const applyProv=()=>{
+    $$('#segProvider button,#segProviderLobby button').forEach(x=>x.classList.toggle('on',x.dataset.p===prov));
+    $('#keyHelp').textContent=PROVIDERS[prov].hint;
+    const lo=$('#aiLocalOnly');if(lo)lo.classList.toggle('hidden',prov!=='ninfer');
+  };
+  $$('#segProvider button,#segProviderLobby button').forEach(b=>{
+    b.onclick=()=>{prov=b.dataset.p;store.set('prov',prov);applyProv();Audio_.click();};
   });
-  $('#keyHelp').textContent=PROVIDERS[prov].hint;
+  applyProv();
   $('#apiKey').value=store.get('key','')||BUILTIN_KEY;
   $('#apiModel').value=store.get('model','');
   $('#apiKey').addEventListener('change',e=>store.set('key',e.target.value.trim()));
