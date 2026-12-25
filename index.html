@@ -682,7 +682,7 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
 <script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
 <script>
 'use strict';
-const APP_VERSION='17.19'; /* keep in sync with build.gradle versionName + sw.js CACHE */
+const APP_VERSION='17.20'; /* keep in sync with build.gradle versionName + sw.js CACHE */
 /* v17.13: friendly device name for the lobby info chip, parsed from the user
    agent. Android Chrome's UA-reduction can hide the real model behind a
    single-letter placeholder — fillDevInfo() then upgrades the label from
@@ -4662,6 +4662,8 @@ class Board3D{
        every ring section / spoke can draw icons that FIT its category */
     this.iconCats=(icons&&icons.cats)||[];
     this.iconMap=(icons&&icons.catIcons)||{};
+    /* v17.20: per-game section→category permutation (null = identity) */
+    this.catOrder=(icons&&icons.catOrder)||null;
     /* v17.10: graphics flags — read from the shared settings store so every
        Board3D instance (host, guest, TV receiver) honours them */
     this.gfx=gfxFlags();
@@ -4703,7 +4705,9 @@ class Board3D{
   sectionIcons(k){
     const cats=this.iconCats;
     if(!cats.length)return ITEM_ICONS;
-    const cat=cats[((k%cats.length)+cats.length)%cats.length];
+    const ord=this.catOrder&&this.catOrder.length===cats.length?this.catOrder:null;
+    const sec=((k%cats.length)+cats.length)%cats.length;
+    const cat=cats[ord?ord[sec]:sec];
     const set=this.iconMap&&this.iconMap[cat];
     return(set&&set.length)?set:fallbackIcons(cat);
   }
@@ -4749,7 +4753,7 @@ class Board3D{
     /* v17.18 T2: one colour per section = the category colour every UI surface
        uses (CAT_COLORS — same table as catColor/G.catColors), so centre-pie
        wedges, ring tiles, dividers and spokes all match banner/billboard/TV/pies */
-    const SEQ=this.iconCats.map((_,k)=>parseInt(CAT_COLORS[k%CAT_COLORS.length].slice(1),16));
+    const SEQ=this.iconCats.map((_,k)=>{const ord=this.catOrder&&this.catOrder.length===this.iconCats.length?this.catOrder:null;return parseInt(CAT_COLORS[(ord?ord[k]:k)%CAT_COLORS.length].slice(1),16);});
     const GAP=WEDGE_GAP;
     for(let k=0;k<6;k++){
       const a0=-Math.PI/2+k*Math.PI/3, a1=a0+Math.PI/3;
@@ -4903,7 +4907,7 @@ class Board3D{
     pw.anim={
       from:pw.group.position.clone(),
       to:new THREE.Vector3(to.x,idx===GOAL?0.40:0.25,to.z),
-      t:0,dur:0.17,h:0.55+Math.random()*0.2
+      t:0,dur:0.22,h:0.55+Math.random()*0.2
     };
     this.burst(pw.group.position,{n:9,colors:[pw.color||0xffd166,0xffffff],speed:0.9,up:0.8,life:0.5,grav:1.2,tw:false});
     if(window.Audio_)Audio_.hop();
@@ -5037,7 +5041,7 @@ class Board3D{
     const bw=6.4,bh=bw*H/W;
     sp.scale.set(0.01,0.01*bh/bw,1);
     this.scene.add(sp);
-    this._catBill={sp,tex,mat,t:0,dur:3.6,w:bw,h:bh,baseY,hold:false};
+    this._catBill={sp,tex,mat,t:0,dur:4.0,w:bw,h:bh,baseY,hold:false};
     /* fireworks in the category colour around the sign */
     for(let k=0;k<7;k++)
       this.fwQueue.push({t:0.12+k*rnd(0.3,0.5),
@@ -5455,11 +5459,12 @@ class Board3D{
         if(!this._billFwd)this._billFwd=new THREE.Vector3();
         const fwd=this._billFwd;cam.getWorldDirection(fwd);
         const dist=7.2;
-        const tx=cam.position.x+fwd.x*dist,ty=cam.position.y+fwd.y*dist+0.5,tz=cam.position.z+fwd.z*dist;
+        const tx=cam.position.x+fwd.x*dist,ty=cam.position.y+fwd.y*dist,tz=cam.position.z+fwd.z*dist;
         if(b.hx==null){b.hx=b.sp.position.x;b.hy=b.sp.position.y;b.hz=b.sp.position.z;}
-        const k=Math.min(1,dt*3.2);
-        b.hx+=(tx-b.hx)*k;b.hy+=(ty-b.hy)*k;b.hz+=(tz-b.hz)*k;
-        b.sp.position.set(b.hx,b.hy+Math.sin(b.t*2.1)*0.07,b.hz);
+        if(T<0.38){const k=Math.min(1,dt*3.2);
+          b.hx+=(tx-b.hx)*k;b.hy+=(ty-b.hy)*k;b.hz+=(tz-b.hz)*k;}
+        else{b.hx=tx;b.hy=ty;b.hz=tz;}
+        b.sp.position.set(b.hx,b.hy+Math.sin(b.t*2.1)*0.03,b.hz);
         /* constant screen size: fit the sign inside the view at the lock distance */
         const visH=2*dist*Math.tan(cam.fov*Math.PI/360),visW=visH*Math.max(cam.aspect,0.2);
         const hw=Math.min(b.w,visW*0.82),hh=hw*b.h/b.w;
@@ -5523,12 +5528,12 @@ class Board3D{
     /* v17.16: ease the focus-zoom strength toward its target FIRST (faster
        ramp, dt*10) so the orbit damping below can use it — a 3-step walk is
        only ~0.5s and the old dt*5 ramp had not arrived when the pawn did. */
-    this._fzoom+=((this._fzoomT||0)-this._fzoom)*Math.min(1,dt*10);
+    this._fzoom+=((this._fzoomT||0)-this._fzoom)*Math.min(1,dt*8);
     const fzNow=(this.focus!=null&&this.pawns.has(this.focus))?this._fzoom:0;
     /* slow orbit — damped while zoomed so the camera settles ON the pawn
        instead of swinging around it mid-walk (the old unconditional drift
        was half of the "zooms at the wrong place" complaint) */
-    this.orbitA+=dt*0.11*(1-fzNow*0.94);
+    this.orbitA+=dt*0.085*(1-fzNow*0.94);
     /* steeper, near top-down orbit so the board reads like the classic printed board */
     let cx=Math.cos(this.orbitA)*15.5*af,cz=Math.sin(this.orbitA)*15.5*af,cy=23.5*af;
     let lx=0,ly=0.6,lz=0;
@@ -5549,7 +5554,7 @@ class Board3D{
       cx+=rnd(-0.14,0.14);cy+=rnd(-0.1,0.1);cz+=rnd(-0.14,0.14);}
     /* v17.16: faster camera lerp while zoomed (0.3) so the move-in lands
        within a short walk instead of trailing behind it */
-    this.camera.position.lerp(new THREE.Vector3(cx,cy,cz),this._fzoom>0.02?0.3:0.06);
+    this.camera.position.lerp(new THREE.Vector3(cx,cy,cz),this._fzoom>0.02?0.22:0.045);
     this.camera.lookAt(lx,ly,lz);
     /* v17.10: mirror pass for planar reflections (only while enabled) */
     if(this._reflRT)this._reflectPass();
@@ -6272,7 +6277,7 @@ function showCatBanner(text,color,ms){
   el.style.color=color||'#ffd166';
   el.classList.add('show');
   clearTimeout(_catBannerT);
-  _catBannerT=setTimeout(()=>el.classList.remove('show'),ms||2400);
+  _catBannerT=setTimeout(()=>el.classList.remove('show'),ms||2800);
 }
 /* v17.14: timer-bar helpers — reset to full/'60' and show at turn start,
    hide on reveal / between-turn screens */
@@ -6295,10 +6300,14 @@ function factLine(q){return q&&q.fact?`<br><span style="color:var(--dim)">💡 $
    removed) and it renders as a billboard-style 3D sign with fireworks in the
    category colour; the DOM banner stays only as a fallback for boards without
    a 3D layer. */
-function landedCatBanner(to){
+function landedCatBanner(to,landCat){
   if(to>=GOAL)return;                    /* GOAL announces itself via the finals banner */
   const cats=G.cats||[];if(!cats.length)return;
-  const name=cats[Math.floor(to/10)%cats.length];
+  /* v17.20: divider landings (to%10===0) carry a random category passed in as
+     landCat; ordinary landings map section k through this game's catOrder */
+  const ord=(G.catOrder&&G.catOrder.length===cats.length)?G.catOrder:null;
+  const sec=Math.floor(to/10)%cats.length;
+  const name=landCat||cats[ord?ord[sec]:sec];
   const col=catColor(cats.indexOf(name));
   if(G.b3d&&G.b3d.catReveal){
     const v=spacePos(to);
@@ -6440,7 +6449,7 @@ function castSend(obj){
 /* push full game state to whatever screen is attached (used on late join) */
 function syncTV(){
   if(!G.players.length)return;
-  castSend({type:'init',players:G.players.map(pubPlayer),cats:G.cats,catColors:G.catColors,piesWin:G.piesWin,catIcons:G.catIcons,icVec:vecBundle(),gfx:gfxFlags()});
+  castSend({type:'init',players:G.players.map(pubPlayer),cats:G.cats,catColors:G.catColors,catOrder:G.catOrder,piesWin:G.piesWin,catIcons:G.catIcons,icVec:vecBundle(),gfx:gfxFlags()});
   syncPawns();
   if(G.current&&G.phase!=='idle')sendTurnPacket();
 }
@@ -6497,7 +6506,7 @@ async function doCast(){
       $('#btnCast').classList.add('on');
       toast('Casting! The board is on your TV 📺');
       if(G.players.length){ /* sync current state */
-        castSend({type:'init',players:G.players.map(pubPlayer),cats:G.cats,catColors:G.catColors,piesWin:G.piesWin,catIcons:G.catIcons,icVec:vecBundle(),gfx:gfxFlags()});
+        castSend({type:'init',players:G.players.map(pubPlayer),cats:G.cats,catColors:G.catColors,catOrder:G.catOrder,piesWin:G.piesWin,catIcons:G.catIcons,icVec:vecBundle(),gfx:gfxFlags()});
         syncPawns();
         if(G.current&&G.phase!=='idle')sendTurnPacket();
       }
@@ -6670,7 +6679,7 @@ function acceptGuest(conn){
     /* announce ourselves; if a game is already running, send full state so
        the guest can jump straight into the controller view */
     try{conn.send({type:'hello',room:G.room,hostName:'Trivial'});}catch(e){}
-    if(G.phase!=='idle')try{conn.send({type:'state',players:G.players.map(pubPlayer),cats:G.cats,catColors:G.catColors,piesWin:G.piesWin,phase:G.phase,turn:G.turn,myIdx:g.idx});}catch(e){}
+    if(G.phase!=='idle')try{conn.send({type:'state',players:G.players.map(pubPlayer),cats:G.cats,catColors:G.catColors,catOrder:G.catOrder,piesWin:G.piesWin,phase:G.phase,turn:G.turn,myIdx:g.idx});}catch(e){}
     lobbyGuests();
   });
   conn.on('data',d=>handleGuestMsg(g,d));
@@ -6692,7 +6701,7 @@ function handleGuestMsg(g,msg){
         piece:(g.piece&&G.players.every(p=>p.piece!==g.piece))?g.piece:(fallbackPieces(G.players.map(p=>p.piece).filter(Boolean))[0]||null)};
       G.players.push(np);
       syncTV();renderScoreboard();
-      try{g.conn.send({type:'state',players:G.players.map(pubPlayer),cats:G.cats,catColors:G.catColors,piesWin:G.piesWin,phase:G.phase,turn:G.turn,myIdx:g.idx});}catch(e){}
+      try{g.conn.send({type:'state',players:G.players.map(pubPlayer),cats:G.cats,catColors:G.catColors,catOrder:G.catOrder,piesWin:G.piesWin,phase:G.phase,turn:G.turn,myIdx:g.idx});}catch(e){}
     }else{
       lobbyGuests();
     }
@@ -6805,13 +6814,13 @@ let gBoardKey='';
 function guestBuildBoard(){
   /* rebuild only when the category/icon set actually changes (a rematch or a
      late join after icons arrived); otherwise keep the running board */
-  const key=(G.cats||[]).join('|')+'#'+Object.keys(G.catIcons||{}).sort().join(',');
+  const key=(G.cats||[]).join('|')+'#'+(G.catOrder||[]).join(',')+'#'+Object.keys(G.catIcons||{}).sort().join(',');
   if(G.b3d&&gBoardKey===key)return;
   gBoardKey=key;
   if(G.b3d&&G.b3d.dispose)try{G.b3d.dispose();}catch(e){}
   G.b3d=stub3D();
   loadThree().then(()=>{
-    try{G.b3d=new Board3D($('#board3d'),{cats:G.cats,catIcons:G.catIcons});}
+    try{G.b3d=new Board3D($('#board3d'),{cats:G.cats,catIcons:G.catIcons,catOrder:G.catOrder});}
     catch(e){return;}
     /* v17.10: apply the host's graphics flags once the board exists (the
        init message may have arrived before this async build finished) */
@@ -6831,7 +6840,7 @@ function guestHandle(d){
       /* late join: full snapshot of the running match */
       G.myIdx=d.myIdx;
       G.players=d.players||[];
-      G.cats=d.cats||[];G.catColors=d.catColors||[];
+      G.cats=d.cats||[];G.catColors=d.catColors||[];G.catOrder=d.catOrder||null;
       G.piesWin=d.piesWin||6;
       if(d.phase&&d.phase!=='idle'){
         G.phase=d.phase;
@@ -6842,7 +6851,7 @@ function guestHandle(d){
       return;
     }
     case 'init':{
-      G.cats=d.cats||[];G.catColors=d.catColors||[];
+      G.cats=d.cats||[];G.catColors=d.catColors||[];G.catOrder=d.catOrder||null;
       G.piesWin=d.piesWin||6;
       if(d.catIcons)G.catIcons=d.catIcons;
       /* v16: icon artwork ships inside the init message — merge it into the
@@ -7012,8 +7021,8 @@ function guestHandle(d){
       if(G.b3d&&G.b3d.movePawn){
         if(G.b3d.focusZoomOn)G.b3d.focusZoomOn(d.playerIdx);
         G.b3d.movePawn(d.playerIdx,d.to,()=>{
-          landedCatBanner(d.to);
-          setTimeout(()=>{if(G.b3d&&G.b3d.focusZoomOff)G.b3d.focusZoomOff();},1400);
+          landedCatBanner(d.to,d.landCat);
+          setTimeout(()=>{if(G.b3d&&G.b3d.focusZoomOff)G.b3d.focusZoomOff();},1600);
         });
       }
       renderScoreboard();
@@ -7531,6 +7540,9 @@ async function startMatch(names,cats){
   for(let i=0;i<names.length;i++)if(!assign[i]&&fi<fb.length)assign[i]=fb[fi++];
   G.players=names.map((nm,i)=>({id:i,name:nm,color:PLAYER_COLORS[i],pos:0,wedges:{},score:0,piece:assign[i]||null}));
   G.cats=cats;G.catColors=cats.map((_,i)=>CAT_COLORS[i%CAT_COLORS.length]);
+  /* v17.20: per-game section→category permutation — section k shows cats[catOrder[k]];
+     shipped in every init/state packet so guest + TV boards match the host */
+  G.catOrder=shuffle(cats.map((_,i)=>i));
   /* pies-to-win rule: how many full pies unlock the GOAL (lobby setting, 1..cats.length) */
   G.piesWin=clamp(+store.get('piesWin',6)||6,1,Math.max(1,cats.length));
   G.lastNames=names.slice();G.lastCats=cats.slice();
@@ -7542,15 +7554,15 @@ async function startMatch(names,cats){
   showScreen('screen-controller');
   if(G.b3d)G.b3d.dispose();
   G.b3d=stub3D();
-  try{await loadThree();G.b3d=new Board3D($('#board3d'),{cats:G.cats,catIcons:G.catIcons});}
+  try{await loadThree();G.b3d=new Board3D($('#board3d'),{cats:G.cats,catIcons:G.catIcons,catOrder:G.catOrder});}
   catch(e){toast('3D engine unavailable — playing without board visuals');}
   G.players.forEach(p=>{G.b3d.addPlayer(p.id,p.color,p.piece);G.b3d.pawns.get(p.id).group.userData.idx=0;});
   renderScoreboard();
-  castSend({type:'init',players:G.players.map(pubPlayer),cats:G.cats,catColors:G.catColors,piesWin:G.piesWin,catIcons:G.catIcons,icVec:vecBundle(),gfx:gfxFlags()});
+  castSend({type:'init',players:G.players.map(pubPlayer),cats:G.cats,catColors:G.catColors,catOrder:G.catOrder,piesWin:G.piesWin,catIcons:G.catIcons,icVec:vecBundle(),gfx:gfxFlags()});
   $('#btnHome').onclick=()=>{if(confirm('End this game?'))openPlayAgain(null);};
   $('#btnCast').onclick=doCast;
   $('#btnNext').onclick=()=>{Audio_.click();showNextGo();};
-  setTimeout(nextTurn,900);
+  setTimeout(nextTurn,1100);
 }
 /* v17.17: deck rotation retired — the question category now comes from the
    space the pawn lands on (walkAfterRoll → beginQuestionPhase) */
@@ -7565,7 +7577,7 @@ async function nextTurn(){
      The turn now OPENS at the dice throw: no question is drawn and the clock
      does not start until the pawn has walked its roll and landed (see
      walkAfterRoll / beginQuestionPhase below). */
-  G.current={p,ci:-1,cat:null,q:null};
+  G.current={p,ci:-1,cat:null,q:null};G.landDiv=false;G.landCat=null;
   G.phase='throw';G.lastTick=-1;Audio_.stopMusic(); /* question music ends with the turn */
   /* controller UI */
   $('#turnDot').style.background=p.color;
@@ -7602,10 +7614,16 @@ function walkAfterRoll(p,roll){
   }
   p.pos=Math.min(GOAL,target);
   const to=p.pos;
+  /* v17.20: divider tile (i%10===0) landing → random category, half-clock
+     question and a double slice; decided HERE so the move packet, the guest
+     banner and beginQuestionPhase all agree */
+  G.landDiv=to%10===0&&to<GOAL;
+  const _lc=G.cats||[];
+  G.landCat=G.landDiv?(_lc.length?_lc[Math.floor(Math.random()*_lc.length)]:null):null;
   /* v17.14: zoom the camera in on the travelling pawn, ease back out on landing */
   if(G.b3d.focusZoomOn)G.b3d.focusZoomOn(p.id);
   G.b3d.movePawn(p.id,to,()=>{
-    landedCatBanner(to);   /* v17.16 billboard: names the landing category */
+    landedCatBanner(to,G.landCat);   /* v17.16 billboard: names the landing category */
     if(to>=GOAL&&catsUnlocked(p)){
       const wm=$('#waitMsg');wm.classList.remove('hidden');
       wm.innerHTML=`<span style="color:var(--good);font-weight:800">🏆 ${esc(p.name)} reached the GOAL!</span> THE FINALS await…`;
@@ -7613,19 +7631,22 @@ function walkAfterRoll(p,roll){
     }else{
       beginQuestionPhase(lockedMsg);
     }
-    setTimeout(()=>{if(G.b3d&&G.b3d.focusZoomOff)G.b3d.focusZoomOff();},1400);
+    setTimeout(()=>{if(G.b3d&&G.b3d.focusZoomOff)G.b3d.focusZoomOff();},1600);
   });
   G.b3d.pulse(from+1,p.color);
-  castSend({type:'move',playerIdx:p.id,from,to});
+  castSend({type:'move',playerIdx:p.id,from,to,landCat:G.landCat||null});
 }
 /* v17.17: the pawn has landed — reveal is done; draw a question from the
    category of the landing space and start the clock. lockedMsg (GOAL-lock
    notice, if any) is prefixed to the waiting line while questions generate. */
 async function beginQuestionPhase(lockedMsg){
   const p=G.current.p,to=p.pos;
-  /* the landing space decides the category — 10 spaces per category */
+  /* v17.20: the landing space decides the category — divider tiles take the
+     random G.landCat pick made at walk time, ordinary spaces map section k
+     through this game's catOrder permutation */
   const cats=G.cats||[];
-  const name=cats.length?cats[Math.floor(to/10)%cats.length]:null;
+  const ord=(G.catOrder&&G.catOrder.length===cats.length)?G.catOrder:null;
+  const name=cats.length?(G.landCat||cats[ord?ord[Math.floor(to/10)%cats.length]:Math.floor(to/10)%cats.length]):null;
   const ci=name?Math.max(0,cats.indexOf(name)):0;
   const cat=name||cats[0]||'';
   let qi=(G.qUsed=G.qUsed||{});
@@ -7640,7 +7661,8 @@ async function beginQuestionPhase(lockedMsg){
      the translation straight away; otherwise English renders first and
      maybeTranslateCurrent() swaps it in when the AI answer lands */
   {const _tl=trLang();if(_tl!=='en'){const _c=trCacheGet(_tl,q.q);if(_c)G.current.qTr=_c;}}
-  G.deadline=Date.now()+60000;
+  /* v17.20: divider landings get half the clock — the difficulty bump */
+  G.deadline=Date.now()+(G.landDiv?30000:60000);
   G.b3d.setDanger(false);
   /* controller UI */
   $('#qText').textContent=(G.current.qTr||q).q;
@@ -8338,7 +8360,8 @@ function pickAnswer(i){
   if(correct&&!inFinals){
     setTimeout(()=>Audio_.wedge(),350);
     const cat=G.current.cat;
-    p.wedges[cat]=(p.wedges[cat]||0)+1;p.score+=100;
+    /* v17.20: a divider-tile landing awards TWO slices of the category */
+    p.wedges[cat]=(p.wedges[cat]||0)+(G.landDiv?2:1);p.score+=100;
   }else if(correct&&inFinals){
     /* v17.17: bump finals score BEFORE the reveal packet so guests + TV see the
        updated score in the same frame (was previously incremented after send) */
@@ -8357,7 +8380,7 @@ function pickAnswer(i){
     /* v17.17: celebration burst on the square the pawn landed on — no walking,
        no GOAL check (both happened at throw time); Next is always offered */
     const ciNow=G.current.ci;
-    wm.innerHTML=`<span style="color:var(--good);font-weight:800">✔ Correct!</span> ${esc(p.name)} grabbed a <b style="color:${catColor(ciNow)}">${esc(G.current.cat)}</b> slice.${factLine(q)}`;
+    wm.innerHTML=`<span style="color:var(--good);font-weight:800">✔ Correct!</span> ${esc(p.name)} grabbed ${G.landDiv?'<b>TWO</b>':'a'} <b style="color:${catColor(ciNow)}">${esc(G.current.cat)}</b> slice${G.landDiv?'s':''}.${factLine(q)}`;
     {const vp=spacePos(p.pos);
      G.b3d.burst({x:vp.x,y:0.3,z:vp.z},{n:70,colors:[p.color,0xffd166,0xffffff],speed:2.6,up:2.6,life:1.3});
      G.b3d.ring({x:vp.x,y:0.25,z:vp.z},{n:26,colors:[p.color,0xffd166],speed:2.4});}
@@ -8664,7 +8687,7 @@ function initReceiver(){
   document.head.appendChild(st);
   G.r3d=stub3D();
   loadThree().then(()=>{
-    G.r3d=new Board3D(rvEl('tv'),{cats:RV.cats,catIcons:RV.catIcons});
+    G.r3d=new Board3D(rvEl('tv'),{cats:RV.cats,catIcons:RV.catIcons,catOrder:RV.catOrder});
     RV.iconKey=rvIconKey();
     RV.built=true;
     bootReceiverTransport();
@@ -8698,10 +8721,10 @@ function rvShowHud(on){
 function rvIconKey(){
   let v=0;
   for(const c in RV.catIcons||{})for(const e of(RV.catIcons[c]||[]))if(vecFor(e))v++;
-  return RV.cats.join('|')+'#'+Object.keys(RV.catIcons||{}).sort().join(',')+'#'+v;
+  return RV.cats.join('|')+'#'+(RV.catOrder||[]).join(',')+'#'+Object.keys(RV.catIcons||{}).sort().join(',')+'#'+v;
 }
 function rvInit(m){
-  RV.players=m.players;RV.cats=m.cats||[];RV.piesWin=m.piesWin||6;
+  RV.players=m.players;RV.cats=m.cats||[];RV.catOrder=m.catOrder||null;RV.piesWin=m.piesWin||6;
   if(m.catIcons)RV.catIcons=m.catIcons;
   /* v16: icon artwork ships inside the init message — merge it into the
      local vector cache before the board-rebuild check below */
@@ -8724,7 +8747,7 @@ function rvInit(m){
   if(RV.built&&G.r3d&&G.r3d.dispose&&RV.iconKey!==rvIconKey()){
     RV.iconKey=rvIconKey();
     G.r3d.dispose();
-    G.r3d=new Board3D(rvEl('tv'),{cats:RV.cats,catIcons:RV.catIcons});
+    G.r3d=new Board3D(rvEl('tv'),{cats:RV.cats,catIcons:RV.catIcons,catOrder:RV.catOrder});
   }
   if(G.r3d){
     G.r3d.clearPlayers();
@@ -8850,12 +8873,16 @@ function rvMove(m){
        same table gives the identical colour) */
     const cats=RV.cats||[];
     if(m.to<GOAL&&cats.length){
-      const name=cats[Math.floor(m.to/10)%cats.length];
+      /* v17.20: divider landings carry the host's random landCat; ordinary
+         landings map the section through this game's catOrder permutation */
+      const ord=(RV.catOrder&&RV.catOrder.length===cats.length)?RV.catOrder:null;
+      const sec=Math.floor(m.to/10)%cats.length;
+      const name=m.landCat||cats[ord?ord[sec]:sec];
       const col=CAT_COLORS[cats.indexOf(name)%CAT_COLORS.length];
       rvEl('tvCat').textContent=name;rvEl('tvCat').style.color=col;
       if(G.r3d.catReveal){const v=spacePos(m.to);G.r3d.catReveal(name,col,{x:v.x,y:0,z:v.z});}
     }
-    setTimeout(()=>{if(G.r3d&&G.r3d.focusZoomOff)G.r3d.focusZoomOff();},1400);
+    setTimeout(()=>{if(G.r3d&&G.r3d.focusZoomOff)G.r3d.focusZoomOff();},1600);
   });
 }
 function rvPawns(m){
