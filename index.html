@@ -677,7 +677,7 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
 <script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
 <script>
 'use strict';
-const APP_VERSION='17.15'; /* keep in sync with build.gradle versionName + sw.js CACHE */
+const APP_VERSION='17.16'; /* keep in sync with build.gradle versionName + sw.js CACHE */
 /* v17.13: friendly device name for the lobby info chip, parsed from the user
    agent. Android Chrome's UA-reduction can hide the real model behind a
    single-letter placeholder — fillDevInfo() then upgrades the label from
@@ -4234,6 +4234,13 @@ function loadScriptTimed(src,ms){return new Promise((res,rej)=>{
   s.src=src;document.head.appendChild(s);});}
 function loadThree(){
   const urls=[
+    /* v17.16: the bundled copy FIRST — the Shield receiver often has no
+       internet, and a CDN-only chain left the TV showing the hint screen
+       while AndroidRd.ready() still fired (phone reports success, TV stays
+       blank). Resolved against location so it works on github.io AND the
+       Capacitor localhost server; a missing local file 404s instantly and
+       falls through to the CDNs. */
+    new URL('assets/three.min.js',location.href).href,
     'https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js',
     'https://unpkg.com/three@0.149.0/build/three.min.js',
     'https://cdnjs.cloudflare.com/ajax/libs/three.js/0.149.0/three.min.js'
@@ -4492,6 +4499,7 @@ class Board3D{
     this._fzoom=0; this._fzoomT=0;   /* v17.14: post-roll focus-zoom strength (eased) */
     this.parts=[];this.pMax=1500;this.pCount=0;this.fwQueue=[];this.dustA=0;this.goalEmit=0;
     this.danger=false;this.dangerEmit=0;this.vortexT=0;this.vortexA=0;
+    this._catBill=null;   /* v17.16: active category billboard reveal, if any */
     /* v17.10 graphics state (populated by _build / applyGfx) */
     this._rimMats=[];this._glowSprites=[];this._plateTopMat=null;this._aoDecal=null;
     this._goalGlow=null;this._reflRT=null;this._reflCam=null;this._reflRes=null;
@@ -4799,6 +4807,60 @@ class Board3D{
         x:rnd(-6,6),y:rnd(3.5,7),z:rnd(-6,6),
         c1:pick(cols),c2:pick(cols)});
   }
+  /* v17.16: billboard-style category reveal — a canvas-textured sign pops up
+     over the landing tile with the category name, ringed by fireworks in the
+     category's own colour. pos is an optional {x,y,z} world anchor (defaults
+     to the board centre). Replaces the old DOM text banner as the reward
+     moment after a correct answer's walk. */
+  catReveal(name,colorHex,pos){
+    this._killCatBill();
+    const col=colorHex||'#ffd166';
+    const hex=new THREE.Color(col).getHex();
+    /* --- draw the sign on an offscreen canvas --- */
+    const cv=document.createElement('canvas');cv.width=1024;cv.height=320;
+    const g=cv.getContext('2d');
+    const W=cv.width,H=cv.height,PAD=20,R=54;
+    const rr=(x,y,w,h,r)=>{g.beginPath();g.moveTo(x+r,y);
+      g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);
+      g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();};
+    /* dark card with a soft coloured glow + thick category-coloured border */
+    g.shadowColor=col;g.shadowBlur=46;
+    g.fillStyle='rgba(9,13,36,0.93)';rr(PAD,PAD,W-2*PAD,H-2*PAD,R);g.fill();
+    g.shadowBlur=0;
+    g.lineWidth=11;g.strokeStyle=col;rr(PAD,PAD,W-2*PAD,H-2*PAD,R);g.stroke();
+    /* inner highlight line for a polished, printed-sign look */
+    g.lineWidth=3;g.strokeStyle='rgba(255,255,255,0.28)';
+    rr(PAD+15,PAD+15,W-2*PAD-30,H-2*PAD-30,R-15);g.stroke();
+    /* category name — white bold, auto-fitted, glowing in the category colour */
+    let fs=118;const maxW=W-150;
+    g.textAlign='center';g.textBaseline='middle';
+    do{g.font=`900 ${fs}px 'Segoe UI',Roboto,Arial,sans-serif`;fs-=6;}
+    while(fs>36&&g.measureText(name).width>maxW);
+    g.shadowColor=col;g.shadowBlur=24;
+    g.fillStyle='#ffffff';g.fillText(name,W/2,H/2+6);
+    /* --- float it as a billboard sprite above the anchor --- */
+    const tex=new THREE.CanvasTexture(cv);tex.anisotropy=4;
+    const mat=new THREE.SpriteMaterial({map:tex,transparent:true,opacity:0,
+      depthTest:false});
+    const sp=new THREE.Sprite(mat);sp.renderOrder=999;
+    const ax=pos?pos.x:0,az=pos?pos.z:0;
+    const baseY=(pos&&pos.y!=null?pos.y:0)+4.6;
+    sp.position.set(ax,baseY,az);
+    const bw=6.4,bh=bw*H/W;
+    sp.scale.set(0.01,0.01*bh/bw,1);
+    this.scene.add(sp);
+    this._catBill={sp,tex,mat,t:0,dur:3.6,w:bw,h:bh,baseY};
+    /* fireworks in the category colour around the sign */
+    for(let k=0;k<7;k++)
+      this.fwQueue.push({t:0.12+k*rnd(0.3,0.5),
+        x:ax+rnd(-4.5,4.5),y:baseY+rnd(-1.6,2.2),z:az+rnd(-4.5,4.5),
+        c1:hex,c2:k%2?0xffffff:hex});
+  }
+  _killCatBill(){
+    const b=this._catBill;if(!b)return;this._catBill=null;
+    if(b.sp.parent)b.sp.parent.remove(b.sp);
+    b.tex.dispose();b.mat.dispose();
+  }
   shake(){this.shakeT=0.4;}
   _updateParticles(dt,t){
     const pos=this.pPos,col=this.pCol,P=this.parts;
@@ -4828,7 +4890,9 @@ class Board3D{
   /* v17.14: post-roll camera zoom — pulls the camera in tight on the focused
      pawn while it travels, then eases back out when focusZoomOff() is called */
   focusZoomOn(id){this.focus=id;this._fzoomT=1;}
-  focusZoomOff(){this._fzoomT=0;}
+  /* v17.16: also drop the focus itself so the camera eases back to the board
+     centre instead of hovering biased toward the last travelled pawn */
+  focusZoomOff(){this._fzoomT=0;this.focus=null;}
   /* ================= v17.10 graphics options =================
      Every _applyXxx is idempotent and safe to call at any time — the TV
      receiver constructs its Board3D BEFORE the first 'init' arrives, then
@@ -5181,6 +5245,26 @@ class Board3D{
         this.fwQueue.splice(i,1);
       }
     }
+    /* v17.16: category billboard — pop in with overshoot, gentle bob while
+       held, then shrink-fade away */
+    if(this._catBill){
+      const b=this._catBill;b.t+=dt;
+      const T=b.t,D=b.dur;
+      if(T<0.38){
+        const k=T/0.38,s=1.70158;   /* easeOutBack */
+        const e=1+(s+1)*Math.pow(k-1,3)+s*Math.pow(k-1,2);
+        b.sp.scale.set(Math.max(0.01,b.w*e),Math.max(0.01,b.h*e),1);
+        b.mat.opacity=clamp(k*2.2,0,1);
+      }else if(T<D-0.7){
+        b.sp.scale.set(b.w,b.h,1);b.mat.opacity=1;
+        b.sp.position.y=b.baseY+Math.sin((T-0.38)*2.1)*0.13;
+      }else{
+        const k=clamp((D-T)/0.7,0,1);
+        b.mat.opacity=k;
+        b.sp.scale.set(b.w*(0.55+0.45*k),b.h*(0.55+0.45*k),1);
+        if(T>=D)this._killCatBill();
+      }
+    }
     /* golden motes rising from the goal beacon */
     this.goalEmit-=dt;
     if(this.goalEmit<=0&&this.parts.length<this.pMax-4){
@@ -5215,28 +5299,37 @@ class Board3D{
     this._updateParticles(dt,t);
     /* camera: slow orbit + optional focus + shake.
        distance scales with aspect so portrait phones still see the whole board */
-    this.orbitA+=dt*0.11;
     const af=clamp(1.22/Math.max(this.camera.aspect,0.2),1,1.85);
+    /* v17.16: ease the focus-zoom strength toward its target FIRST (faster
+       ramp, dt*10) so the orbit damping below can use it — a 3-step walk is
+       only ~0.5s and the old dt*5 ramp had not arrived when the pawn did. */
+    this._fzoom+=((this._fzoomT||0)-this._fzoom)*Math.min(1,dt*10);
+    const fzNow=(this.focus!=null&&this.pawns.has(this.focus))?this._fzoom:0;
+    /* slow orbit — damped while zoomed so the camera settles ON the pawn
+       instead of swinging around it mid-walk (the old unconditional drift
+       was half of the "zooms at the wrong place" complaint) */
+    this.orbitA+=dt*0.11*(1-fzNow*0.94);
     /* steeper, near top-down orbit so the board reads like the classic printed board */
     let cx=Math.cos(this.orbitA)*15.5*af,cz=Math.sin(this.orbitA)*15.5*af,cy=23.5*af;
     let lx=0,ly=0.6,lz=0;
     /* v17.14: ease the focus-zoom strength toward its target, then use it to
        pull the camera in on the focused pawn (bigger look-at share, shorter
        radius, lower height). fz=0 reproduces the pre-v17.14 focus behaviour.
-       v17.15 fix: faster ramp (dt*5) + stronger pull so the zoom is clearly
-       visible even for sub-second pawn hops; the camera lerp also tracks
-       quicker while zoomed so the move-in actually lands in time. */
-    this._fzoom+=((this._fzoomT||0)-this._fzoom)*Math.min(1,dt*5);
+       v17.16 fix: k reaches 1.0 at full zoom so the look-at sits EXACTLY on
+       the pawn (the old max of 0.87 left the view centre biased ~13% toward
+       the board centre — the "wrong place" the field test reported). */
     if(this.focus!=null&&this.pawns.has(this.focus)){
       const p=this.pawns.get(this.focus).group.position;
-      const fz=this._fzoom,k=0.25+0.62*fz;
+      const fz=fzNow,k=0.25+0.75*fz;
       lx=p.x*k;ly=0.8;lz=p.z*k;
       const rad=(17-9*fz)*af,hgt=(23.5-13*fz)*af;
       cx=p.x*k+Math.cos(this.orbitA)*rad;cz=p.z*k+Math.sin(this.orbitA)*rad;cy=hgt;
     }
     if(this.shakeT>0){this.shakeT-=dt;
       cx+=rnd(-0.14,0.14);cy+=rnd(-0.1,0.1);cz+=rnd(-0.14,0.14);}
-    this.camera.position.lerp(new THREE.Vector3(cx,cy,cz),this._fzoom>0.02?0.2:0.06);
+    /* v17.16: faster camera lerp while zoomed (0.3) so the move-in lands
+       within a short walk instead of trailing behind it */
+    this.camera.position.lerp(new THREE.Vector3(cx,cy,cz),this._fzoom>0.02?0.3:0.06);
     this.camera.lookAt(lx,ly,lz);
     /* v17.10: mirror pass for planar reflections (only while enabled) */
     if(this._reflRT)this._reflectPass();
@@ -5266,6 +5359,7 @@ class Board3D{
       if(s.material.map)s.material.map.dispose();
       s.material.dispose();});
     this._glowSprites.length=0;this._goalGlow=null;
+    this._killCatBill();   /* v17.16: free any live category billboard */
     if(this._reflRT){this._reflRT.dispose();this._reflRT=null;}
     this._reflCam=null;this._reflRes=null;
     if(this.plateTex)this.plateTex.dispose();
@@ -5976,12 +6070,20 @@ function timerHide(){
 function factLine(q){return q&&q.fact?`<br><span style="color:var(--dim)">💡 ${esc(q.fact)}</span>`:'';}
 /* v17.14: after a correct answer moves a pawn, announce the category of the
    space it landed on — ring sections are 10 spaces and section k carries
-   cats[k], same mapping the board tiles use */
+   cats[k], same mapping the board tiles use.
+   v17.16: this is now the ONE category-reveal moment (turn-start banners were
+   removed) and it renders as a billboard-style 3D sign with fireworks in the
+   category colour; the DOM banner stays only as a fallback for boards without
+   a 3D layer. */
 function landedCatBanner(to){
   if(to>=GOAL)return;                    /* GOAL announces itself via the finals banner */
   const cats=G.cats||[];if(!cats.length)return;
   const name=cats[Math.floor(to/10)%cats.length];
-  showCatBanner('📍 '+name,catColor(cats.indexOf(name)));
+  const col=catColor(cats.indexOf(name));
+  if(G.b3d&&G.b3d.catReveal){
+    const v=spacePos(to);
+    G.b3d.catReveal(name,col,{x:v.x,y:0,z:v.z});
+  }else showCatBanner('📍 '+name,col);
 }
 
 /* ---------------- sender: cast wiring ---------------- */
@@ -5998,6 +6100,10 @@ let rtcConns=[]; /* v16.5: array of live one-link TV channels (was a single
    Everything degrades gracefully: no bridge → the old Cast-SDK / one-link
    WebRTC paths run exactly as before. RD_ENABLED=false restores v17.8 behaviour. */
 const RD_ENABLED=true;
+/* v17.16: Remote Display is the ONLY cast route for now — the legacy Cast-SDK /
+   one-link WebRTC fall-through is parked behind this flag (set false to restore
+   the old behaviour). */
+const RD_ONLY=true;
 const RD={active:false,lst:null,waitReady:null};
 function rdCap(){
   const c=window.Capacitor;
@@ -6048,30 +6154,42 @@ function rdWaitReady(ms){
    (or the user backed out of the picker) — caller skips the legacy paths.
    Returns false on any failure so doCast falls through unchanged. */
 async function rdTryConnect(){
-  const cap=rdCap();if(!cap)return false;
+  /* v17.16: every failure path now says WHY on screen — the old version failed
+     silently and fell through to the legacy paths, so "the TV never came up"
+     gave no clue whether discovery saw nothing, the picker was refused, or the
+     receiver page never booted. */
+  const cap=rdCap();
+  if(!cap){toast('📺 Remote Display needs the installed Trivial app — this browser can\'t use it.',4200);return false;}
   let d;
-  try{d=await rdCall(cap,'discover',{});}catch(e){return false;}
+  try{d=await rdCall(cap,'discover',{});}
+  catch(e){toast('📺 TV scan failed: '+String((e&&e.message)||e),4200);return false;}
   const routes=(d&&d.routes)||[];
-  if(!routes.length)return false;                 /* no cast devices visible */
+  if(!routes.length){
+    toast('📺 No TVs found — is the TV on and on the same Wi‑Fi? (The app also needs the Nearby-devices permission.)',5200);
+    return false;
+  }
   rdEnsureListener();
   let sel;
   if(routes.length===1){
-    try{sel=await rdCall(cap,'select',{routeId:routes[0].id});}catch(e){return false;}
+    try{sel=await rdCall(cap,'select',{routeId:routes[0].id});}
+    catch(e){toast('📺 Could not open '+((routes[0]&&routes[0].name)||'the TV')+': '+String((e&&e.message)||e),4200);return false;}
   }else{
-    try{sel=await rdCall(cap,'pickRoute',{routes:routes});}catch(e){return false;}
+    try{sel=await rdCall(cap,'pickRoute',{routes:routes});}
+    catch(e){toast('📺 TV picker failed: '+String((e&&e.message)||e),4200);return false;}
     if(sel&&sel.cancelled)return true;            /* user backed out — stay quiet */
   }
   if(!sel||!sel.ok){
-    toast('Cast: '+((sel&&sel.error)||'failed')+' — trying the direct link…');
+    toast('📺 Cast: '+((sel&&sel.error)||'failed'),4200);
     return false;
   }
   RD.active=true;
   const bc=$('#btnCast');if(bc){bc.textContent='📺✓';bc.title='Casting (RemoteDisplay)';}
+  toast('📺 Connecting to '+(sel.name||'your TV')+'…',2200);
   try{await rdWaitReady();}
   catch(e){
     RD.active=false;
     if(bc){bc.textContent='📺';bc.title='Cast to TV';}
-    toast('Cast: '+((e&&e.message)||'failed')+' — trying the direct link…');
+    toast('📺 The TV screen did not come up ('+String((e&&e.message)||'failed')+'). Remote Display usually needs internet access on the TV — check the TV\'s Wi‑Fi, then try again.',6000);
     return false;
   }
   toast('Casting! The board is on your TV 📺 ('+(sel.name||'cast device')+')',3600);
@@ -6129,6 +6247,14 @@ async function doCast(){
      Cast session (virtual display) on a Shield / Chromecast, with no receiver
      app and no PeerJS link. Any failure falls through to the legacy paths
      below exactly as before. */
+  if(RD_ONLY){
+    /* v17.16: RD is the ONLY route for now — every failure inside
+       rdTryConnect() already explains itself on screen, so stop here instead
+       of silently falling through to the legacy paths. */
+    if(rdCap())toast('📺 Looking for your TV…',2200);
+    await rdTryConnect();
+    return;
+  }
   if(RD_ENABLED&&rdCap()){
     toast('📺 Looking for your TV…',2200);
     if(await rdTryConnect())return;
@@ -6520,7 +6646,7 @@ function guestHandle(d){
       if(G.b3d&&G.b3d.setDanger)G.b3d.setDanger(false);
       $('#turnDot').style.background=p?p.color:'#8395a7';
       $('#turnName').textContent=p?p.name:'—';
-      showCatBanner(d.cat,d.catColor||'#00d2ff');
+      /* v17.16: no category at turn start — revealed after the walk instead */
       $('#btnNext').classList.add('hidden');
       const wm=$('#waitMsg'),ans=$('#answers');
       ans.innerHTML='';ans.classList.remove('locked');
@@ -7153,7 +7279,8 @@ async function nextTurn(){
   /* controller UI */
   $('#turnDot').style.background=p.color;
   $('#turnName').textContent=p.name;
-  showCatBanner(cat,catColor(ci));   /* v17.14: category flashes as a banner instead of a static label */
+  /* v17.16: NO category banner at turn start — the category is revealed only
+     after the walk completes (landedCatBanner billboard on landing) */
   $('#qText').textContent=(G.current.qTr||q).q;
   $('#waitMsg').classList.add('hidden');
   $('#btnNext').classList.add('hidden');
@@ -7852,9 +7979,17 @@ function pickAnswer(i){
     p.pos=Math.min(GOAL,target);
     const to=p.pos;
     /* v17.14: zoom the camera in on the travelling pawn, announce the category
-       of the space it lands on, then ease back out */
+       of the space it lands on, then ease back out
+       v17.16: the category NAME is held back until the walk completes — the
+       reveal line first reads "grabbed a slice", and only on landing does it
+       name the category alongside the billboard */
     if(G.b3d.focusZoomOn)G.b3d.focusZoomOn(p.id);
+    const ciNow=G.current.ci;
+    const okHead=`<span style="color:var(--good);font-weight:800">✔ Correct!</span> ${esc(p.name)} rolled a <b>${roll}</b> and grabbed a `;
+    const okTail=` slice.${lockedMsg}${factLine(q)}`;
     G.b3d.movePawn(p.id,to,()=>{
+      if(G.phase==='reveal'&&!(to>=GOAL&&catsUnlocked(p)))
+        wm.innerHTML=okHead+`<b style="color:${catColor(ciNow)}">${esc(cat)}</b>`+okTail;
       if(to>=GOAL&&catsUnlocked(p))enterFinals(p);
       landedCatBanner(to);
       setTimeout(()=>{if(G.b3d&&G.b3d.focusZoomOff)G.b3d.focusZoomOff();},1400);
@@ -7864,7 +7999,7 @@ function pickAnswer(i){
      G.b3d.burst({x:vp.x,y:0.3,z:vp.z},{n:70,colors:[p.color,0xffd166,0xffffff],speed:2.6,up:2.6,life:1.3});
      G.b3d.ring({x:vp.x,y:0.25,z:vp.z},{n:26,colors:[p.color,0xffd166],speed:2.4});}
     castSend({type:'move',playerIdx:p.id,from,to,wedges:p.wedges,score:p.score});
-    wm.innerHTML=`<span style="color:var(--good);font-weight:800">✔ Correct!</span> ${esc(p.name)} rolled a <b>${roll}</b> and grabbed a <b style="color:${catColor(G.current.ci)}">${esc(cat)}</b> slice.${lockedMsg}${factLine(q)}`;
+    wm.innerHTML=okHead+'slice.'+lockedMsg+factLine(q);
     if(to<GOAL||!catsUnlocked(p))showNext();
   }else{
     if(inFinals){
@@ -8269,8 +8404,9 @@ function rvTurn(m){
   rvEl('tvWinner').classList.add('hidden');
   rvEl('tvFinals').classList.toggle('on',!!m.finals);
   const pl=RV.players.find(p=>p.id===m.playerIdx);
-  rvEl('tvCat').textContent=m.cat;
-  rvEl('tvCat').style.color=m.catColor;
+  /* v17.16: NO category at turn start on the TV either — #tvCat stays empty
+     until the walk completes and rvMove reveals the landing section */
+  rvEl('tvCat').textContent='';
   /* v17.10: qTr carries the host's cached translation of question+options —
      render it when present, otherwise English (facts stay English) */
   const tq=m.qTr||m.q;
@@ -8327,6 +8463,17 @@ function rvMove(m){
      zoom in on the travelling pawn, ease back out once it has landed */
   if(G.r3d.focusZoomOn)G.r3d.focusZoomOn(m.playerIdx);
   G.r3d.movePawn(m.playerIdx,m.to,()=>{
+    /* v17.16: the category reveal happens ONLY here, after the walk — a
+       billboard sign with fireworks in the landing section's colour (the TV
+       mirror of landedCatBanner; host sets catColors=CAT_COLORS[i%8], so the
+       same table gives the identical colour) */
+    const cats=RV.cats||[];
+    if(m.to<GOAL&&cats.length){
+      const name=cats[Math.floor(m.to/10)%cats.length];
+      const col=CAT_COLORS[cats.indexOf(name)%CAT_COLORS.length];
+      rvEl('tvCat').textContent=name;rvEl('tvCat').style.color=col;
+      if(G.r3d.catReveal){const v=spacePos(m.to);G.r3d.catReveal(name,col,{x:v.x,y:0,z:v.z});}
+    }
     setTimeout(()=>{if(G.r3d&&G.r3d.focusZoomOff)G.r3d.focusZoomOff();},1400);
   });
 }

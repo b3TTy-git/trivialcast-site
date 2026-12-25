@@ -1,12 +1,13 @@
 /* TrivialCast service worker — cache the app shell so it loads instantly
    (game data is generated on the fly, never cached stale). */
-const CACHE = 'trivialcast-v17.15';
+const CACHE = 'trivialcast-v17.16';
 const ASSETS = [
   './',
   './index.html',
   './receiver.html',
   './manifest.webmanifest',
   './peerjs.min.js',
+  './assets/three.min.js',   /* v17.16: local three.js — offline Shield receiver + instant board */
   './icon-192.png',
   './icon-512.png'
 ];
