@@ -591,18 +591,7 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
     <label class="f" for="selLang">Question language</label>
     <select id="selLang">
       <option value="en">English (default)</option>
-      <option value="es">Español (Spanish)</option>
-      <option value="fr">Français (French)</option>
-      <option value="de">Deutsch (German)</option>
-      <option value="it">Italiano (Italian)</option>
-      <option value="pt">Português (Portuguese)</option>
-      <option value="nl">Nederlands (Dutch)</option>
-      <option value="pl">Polski (Polish)</option>
-      <option value="tr">Türkçe (Turkish)</option>
-      <option value="ru">Русский (Russian)</option>
-      <option value="ja">日本語 (Japanese)</option>
-      <option value="ko">한국어 (Korean)</option>
-      <option value="zh">中文简体 (Chinese)</option>
+      <option value="sv">Svenska (Swedish)</option>
     </select>
     <div class="help" style="margin-top:8px">Questions are written in English, then translated by the built-in free AI key and cached — the first question of a language may take a moment, after that it's instant. If translation fails, English is shown.</div>
   </div>
@@ -682,7 +671,7 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
 <script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
 <script>
 'use strict';
-const APP_VERSION='17.20'; /* keep in sync with build.gradle versionName + sw.js CACHE */
+const APP_VERSION='17.21'; /* keep in sync with build.gradle versionName + sw.js CACHE */
 /* v17.13: friendly device name for the lobby info chip, parsed from the user
    agent. Android Chrome's UA-reduction can hide the real model behind a
    single-letter placeholder — fillDevInfo() then upgrades the label from
@@ -4015,7 +4004,7 @@ async function genBatch(cat,n,settings){
    guests and the TV receiver never call the AI themselves. English renders
    first and is swapped in place when the translation lands; any failure
    simply leaves English on screen, so play never waits on or breaks on it. */
-const TR_LANGS={es:'Spanish',fr:'French',de:'German',it:'Italian',pt:'Portuguese',nl:'Dutch',pl:'Polish',tr:'Turkish',ru:'Russian',ja:'Japanese',ko:'Korean',zh:'Simplified Chinese'};
+const TR_LANGS={sv:'Swedish'};
 function trLang(){const l=store.get('lang','en');return TR_LANGS[l]?l:'en';}
 function trCacheGet(lang,key){try{const m=JSON.parse(localStorage.getItem('tc_trq_'+lang)||'{}');return m[key]||null;}catch(e){return null;}}
 function trCacheSet(lang,key,val){try{const k='tc_trq_'+lang;const m=JSON.parse(localStorage.getItem(k)||'{}');m[key]=val;localStorage.setItem(k,JSON.stringify(m));}catch(e){}}
@@ -4779,7 +4768,12 @@ class Board3D{
        generated together with that category's questions — one tone darker
        than its colour. (v17.18 T2: SEQ derives from CAT_COLORS, not a
        per-game shuffle of WEDGE_COLORS.) */
-    const secIcons=[0,1,2,3,4,5].map(k=>this.sectionIcons(k));
+    /* v17.21: shuffle each section's icon pool once per game — the curated
+       and AI sets are near-identical match to match, so without this the
+       same few icons repeat even though catOrder already permutes sections.
+       Tiles are then dealt IN ORDER from the shuffled pool: pick() re-rolls
+       at random and would ignore the shuffle entirely. */
+    const secIcons=[0,1,2,3,4,5].map(k=>shuffle(this.sectionIcons(k)));
     for(let i=0;i<GOAL;i++){
       const p=spacePos(i);
       const off=i%10;                              /* position inside section */
@@ -4789,7 +4783,7 @@ class Board3D{
       else{
         const sec=Math.floor(i/10);
         const col=SEQ[sec];   /* v17.18 T2: every tile of section k carries category k's colour */
-        tex=tileTexture(col,pick(secIcons[sec]),RING_TD/RING_TW);
+        tex=tileTexture(col,secIcons[sec][(off-1)%secIcons[sec].length],RING_TD/RING_TW);
       }
       /* divider tiles are noticeably larger than regular tiles and sit a
          hair higher, so the spoke flowing into them reads as one raised
@@ -4824,7 +4818,7 @@ class Board3D{
         const m=new THREE.Mesh(
           new THREE.BoxGeometry(SPOKE_TD,0.09,SPOKE_TW),
           [sideTileMat(),sideTileMat(),
-           new THREE.MeshStandardMaterial({map:tileTexture(col,pick(secIcons[k]),SPOKE_TW/SPOKE_TD),metalness:0.12,roughness:0.5}),
+           new THREE.MeshStandardMaterial({map:tileTexture(col,secIcons[k][j%secIcons[k].length],SPOKE_TW/SPOKE_TD),metalness:0.12,roughness:0.5}),
            sideTileMat(),sideTileMat(),sideTileMat()]);
         m.position.set(Math.cos(a)*SPOKE_R[j],0.155,Math.sin(a)*SPOKE_R[j]);
         m.rotation.y=-a;                 /* long axis tangential */
@@ -5446,50 +5440,6 @@ class Board3D{
         this.fwQueue.splice(i,1);
       }
     }
-    /* v17.16: category billboard — pop in with overshoot, gentle bob while
-       held, then shrink-fade away */
-    if(this._catBill){
-      const b=this._catBill;b.t+=dt;
-      const T=b.t,D=b.dur;
-      if(b.hold){
-        /* v17.19: camera-locked centre-screen hold through the question —
-           ease to a point 7.2u in front of the camera, constant screen size,
-           gentle bob; the pop-in easing still runs for the first 0.38s */
-        const cam=this.camera;
-        if(!this._billFwd)this._billFwd=new THREE.Vector3();
-        const fwd=this._billFwd;cam.getWorldDirection(fwd);
-        const dist=7.2;
-        const tx=cam.position.x+fwd.x*dist,ty=cam.position.y+fwd.y*dist,tz=cam.position.z+fwd.z*dist;
-        if(b.hx==null){b.hx=b.sp.position.x;b.hy=b.sp.position.y;b.hz=b.sp.position.z;}
-        if(T<0.38){const k=Math.min(1,dt*3.2);
-          b.hx+=(tx-b.hx)*k;b.hy+=(ty-b.hy)*k;b.hz+=(tz-b.hz)*k;}
-        else{b.hx=tx;b.hy=ty;b.hz=tz;}
-        b.sp.position.set(b.hx,b.hy+Math.sin(b.t*2.1)*0.03,b.hz);
-        /* constant screen size: fit the sign inside the view at the lock distance */
-        const visH=2*dist*Math.tan(cam.fov*Math.PI/360),visW=visH*Math.max(cam.aspect,0.2);
-        const hw=Math.min(b.w,visW*0.82),hh=hw*b.h/b.w;
-        b.fw=hw;b.fh=hh;   /* remember for the post-release fade */
-        let e=1;
-        if(T<0.38){const q=T/0.38,s=1.70158;
-          e=1+(s+1)*Math.pow(q-1,3)+s*Math.pow(q-1,2);b.mat.opacity=clamp(q*2.2,0,1);}
-        else b.mat.opacity=1;
-        b.sp.scale.set(Math.max(0.01,hw*e),Math.max(0.01,hh*e),1);
-      }else if(T<0.38){
-        const k=T/0.38,s=1.70158;   /* easeOutBack */
-        const e=1+(s+1)*Math.pow(k-1,3)+s*Math.pow(k-1,2);
-        b.sp.scale.set(Math.max(0.01,b.w*e),Math.max(0.01,b.h*e),1);
-        b.mat.opacity=clamp(k*2.2,0,1);
-      }else if(T<D-0.7){
-        b.sp.scale.set(b.w,b.h,1);b.mat.opacity=1;
-        b.sp.position.y=b.baseY+Math.sin((T-0.38)*2.1)*0.13;
-      }else{
-        const k=clamp((D-T)/0.7,0,1);
-        const fw=b.fw||b.w,fh=b.fh||b.h;   /* v17.19: fade from the held size */
-        b.mat.opacity=k;
-        b.sp.scale.set(fw*(0.55+0.45*k),fh*(0.55+0.45*k),1);
-        if(T>=D)this._killCatBill();
-      }
-    }
     /* golden motes rising from the goal beacon */
     this.goalEmit-=dt;
     if(this.goalEmit<=0&&this.parts.length<this.pMax-4){
@@ -5556,6 +5506,56 @@ class Board3D{
        within a short walk instead of trailing behind it */
     this.camera.position.lerp(new THREE.Vector3(cx,cy,cz),this._fzoom>0.02?0.22:0.045);
     this.camera.lookAt(lx,ly,lz);
+    /* v17.21: category billboard — pop in with overshoot, gentle bob while
+       held, then shrink-fade away. Positioned AFTER this frame's camera
+       update (above) so the held sign is centred in the same frame it
+       renders, never a frame behind the moving camera. */
+    if(this._catBill){
+      const b=this._catBill;b.t+=dt;
+      const T=b.t,D=b.dur;
+      if(b.hold){
+        /* v17.21: camera-locked centre-screen hold through the question —
+           ease to a point 7.2u in front of the camera, constant screen size,
+           gentle bob. The position ease is time-based easeOutCubic from the
+           captured anchor and converges EXACTLY at 0.38s (the old dt*3.2
+           exponential covered only ~70% before snapping); the pop-in scale
+           overshoot still runs for the first 0.38s. */
+        const cam=this.camera;
+        if(!this._billFwd)this._billFwd=new THREE.Vector3();
+        const fwd=this._billFwd;cam.getWorldDirection(fwd);
+        const dist=7.2;
+        const tx=cam.position.x+fwd.x*dist,ty=cam.position.y+fwd.y*dist,tz=cam.position.z+fwd.z*dist;
+        if(b.hx==null){b.hx=b.sp.position.x;b.hy=b.sp.position.y;b.hz=b.sp.position.z;}
+        let hx,hy,hz;
+        if(T<0.38){const q=T/0.38,e=1-Math.pow(1-q,3);   /* easeOutCubic */
+          hx=b.hx+(tx-b.hx)*e;hy=b.hy+(ty-b.hy)*e;hz=b.hz+(tz-b.hz)*e;}
+        else{hx=tx;hy=ty;hz=tz;}
+        b.sp.position.set(hx,hy+Math.sin(b.t*2.1)*0.03,hz);
+        /* constant screen size: fit the sign inside the view at the lock distance */
+        const visH=2*dist*Math.tan(cam.fov*Math.PI/360),visW=visH*Math.max(cam.aspect,0.2);
+        const hw=Math.min(b.w,visW*0.82),hh=hw*b.h/b.w;
+        b.fw=hw;b.fh=hh;   /* remember for the post-release fade */
+        let e=1;
+        if(T<0.38){const q=T/0.38,s=1.70158;
+          e=1+(s+1)*Math.pow(q-1,3)+s*Math.pow(q-1,2);b.mat.opacity=clamp(q*2.2,0,1);}
+        else b.mat.opacity=1;
+        b.sp.scale.set(Math.max(0.01,hw*e),Math.max(0.01,hh*e),1);
+      }else if(T<0.38){
+        const k=T/0.38,s=1.70158;   /* easeOutBack */
+        const e=1+(s+1)*Math.pow(k-1,3)+s*Math.pow(k-1,2);
+        b.sp.scale.set(Math.max(0.01,b.w*e),Math.max(0.01,b.h*e),1);
+        b.mat.opacity=clamp(k*2.2,0,1);
+      }else if(T<D-0.7){
+        b.sp.scale.set(b.w,b.h,1);b.mat.opacity=1;
+        b.sp.position.y=b.baseY+Math.sin((T-0.38)*2.1)*0.13;
+      }else{
+        const k=clamp((D-T)/0.7,0,1);
+        const fw=b.fw||b.w,fh=b.fh||b.h;   /* v17.19: fade from the held size */
+        b.mat.opacity=k;
+        b.sp.scale.set(fw*(0.55+0.45*k),fh*(0.55+0.45*k),1);
+        if(T>=D)this._killCatBill();
+      }
+    }
     /* v17.10: mirror pass for planar reflections (only while enabled) */
     if(this._reflRT)this._reflectPass();
     this.renderer.render(this.scene,this.camera);
@@ -7273,7 +7273,7 @@ function initLobby(){
       castSend({type:'gfx',gfx:f});                               /* TV + guests */
     };
   });
-  const LANG_CODES=['en','es','fr','de','it','pt','nl','pl','tr','ru','ja','ko','zh'];
+  const LANG_CODES=['en','sv'];
   let curLang=store.get('lang','en');
   if(LANG_CODES.indexOf(curLang)<0)curLang='en';
   $('#selLang').value=curLang;
