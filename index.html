@@ -671,7 +671,7 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
 <script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
 <script>
 'use strict';
-const APP_VERSION='17.23'; /* keep in sync with build.gradle versionName + sw.js CACHE */
+const APP_VERSION='17.24'; /* keep in sync with build.gradle versionName + sw.js CACHE */
 /* v17.13: friendly device name for the lobby info chip, parsed from the user
    agent. Android Chrome's UA-reduction can hide the real model behind a
    single-letter placeholder — fillDevInfo() then upgrades the label from
@@ -721,7 +721,7 @@ const pick=a=>a[Math.floor(Math.random()*a.length)];
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 /* AI/translation output sometimes carries HTML entities (e.g. "R&amp;B") — decode the five standard ones back */
-const unesc=s=>String(s).replace(/&(amp|lt|gt|quot|#39);/g,c=>({'&amp;':'&','&lt;':'<','&gt;':'>','&quot;':'"','&#39;':"'"}[c]));
+const unesc=s=>String(s).replace(/&(amp|lt|gt|quot|#39);/gi,c=>({'&amp;':'&','&lt;':'<','&gt;':'>','&quot;':'"','&#39;':"'"}[c.toLowerCase()])).replace(/&#(x[0-9a-f]+|\d+);/gi,(m,b)=>{const n=b[0]==='x'||b[0]==='X'?parseInt(b.slice(1),16):parseInt(b,10);return Number.isFinite(n)?String.fromCodePoint(n):m;});
 const store={
   get(k,d){try{const v=localStorage.getItem('tc_'+k);return v==null?d:JSON.parse(v);}catch(e){return d;}},
   set(k,v){try{localStorage.setItem('tc_'+k,JSON.stringify(v));}catch(e){}}
@@ -4197,7 +4197,7 @@ function qcacheFor(cat){
   const all=store.get('qcache166',{});
   const list=Array.isArray(all[cat])?all[cat]:[];
   return list.filter(q=>q&&typeof q.q==='string'&&Array.isArray(q.options))
-    .map(q=>({q:q.q,options:q.options.slice(0,4),answer:q.answer,fact:q.fact||''}));
+    .map(q=>({q:unesc(q.q),options:q.options.slice(0,4).map(unesc),answer:q.answer,fact:unesc(q.fact||'')}));
 }
 function qcacheAdd(cat,qs){
   if(!qs||!qs.length)return;
@@ -4700,7 +4700,7 @@ class Board3D{
     const sec=((k%cats.length)+cats.length)%cats.length;
     const cat=cats[ord?ord[sec]:sec];
     const set=this.iconMap&&this.iconMap[cat];
-    return(set&&set.length)?set:fallbackIcons(cat);
+    return(set&&set.length)?set:fallbackIcons(cat,this.catOrder?this.catOrder.join('|'):'');
   }
   _build(){
     const sc=this.scene;
@@ -5809,13 +5809,15 @@ const CAT_ICONS={
   'director':['🎬','🎥','🎞️','🎭','📽️','🏆','🍿','🎬','🌟','🎦'],
 };
 /* deterministic icon set for categories with no curated keywords:
-   same name always yields the same set, drawn from the generic pool */
-function fallbackIcons(cat){
+   the set varies per (category, game seed) — same name + same seed yields the same five icons */
+function fallbackIcons(cat,seed){
   const c=String(cat||'').toLowerCase().trim();
-  /* v17: every category now carries FIVE icons — curated sets are sliced */
-  for(const k in CAT_ICONS)if(c.includes(k))return CAT_ICONS[k].slice(0,5);
   let h=2166136261;
   for(let i=0;i<c.length;i++){h^=c.charCodeAt(i);h=Math.imul(h,16777619);}
+  seed=String(seed||'');
+  for(let i=0;i<seed.length;i++){h^=seed.charCodeAt(i);h=Math.imul(h,16777619);}
+  /* v17: every category now carries FIVE icons — curated sets are sliced */
+  for(const k in CAT_ICONS)if(c.includes(k)){const s=CAT_ICONS[k];if(s.length>5){const off=(h>>>0)%s.length,o=[];for(let i=0;i<5;i++)o.push(s[(off+i)%s.length]);return o;}return s.slice(0,5);}
   const out=[];const pool=ITEM_ICONS.slice();
   for(let i=0;i<5&&pool.length;i++){h=(Math.imul(h,1664525)+1013904223)>>>0;out.push(pool.splice(h%pool.length,1)[0]);}
   return out;
@@ -5867,7 +5869,7 @@ function vecFor(emoji){
 function boardEmojiSet(){
   const out=[],cats=(G.cats&&G.cats.length)?G.cats:(RV.cats||[]);
   for(const c of cats){
-    const set=(G.catIcons[c]&&G.catIcons[c].length)?G.catIcons[c]:fallbackIcons(c);
+    const set=(G.catIcons[c]&&G.catIcons[c].length)?G.catIcons[c]:fallbackIcons(c,(G.catOrder&&G.catOrder.length?G.catOrder:(RV.catOrder||[])).join('|'));
     for(const e of(set||[]))out.push(e);
   }
   return out;
@@ -6987,6 +6989,7 @@ function guestHandle(d){
       if(G.b3d&&G.b3d.setDanger)G.b3d.setDanger(false);
       G.phase='reveal';Audio_.stopMusic();
       if(G.b3d&&G.b3d.catBillRelease)G.b3d.catBillRelease();   /* v17.19 */
+      if(G.b3d&&G.b3d.focusZoomOff)G.b3d.focusZoomOff();
       const q=(G.current&&G.current.q)||d.q;
       /* v17.10: the revealed ANSWER TEXT may be translated (facts stay English) */
       const qt=(G.current&&G.current.qTr)||q;
@@ -7024,7 +7027,7 @@ function guestHandle(d){
         if(G.b3d.focusZoomOn)G.b3d.focusZoomOn(d.playerIdx);
         G.b3d.movePawn(d.playerIdx,d.to,()=>{
           landedCatBanner(d.to,d.landCat);
-          setTimeout(()=>{if(G.b3d&&G.b3d.focusZoomOff)G.b3d.focusZoomOff();},1600);
+          if(d.to>=60)setTimeout(()=>{if(G.b3d&&G.b3d.focusZoomOff)G.b3d.focusZoomOff();},1600);   /* GOAL: no question follows */
         });
       }
       renderScoreboard();
@@ -7630,10 +7633,10 @@ function walkAfterRoll(p,roll){
       const wm=$('#waitMsg');wm.classList.remove('hidden');
       wm.innerHTML=`<span style="color:var(--good);font-weight:800">🏆 ${esc(p.name)} reached the GOAL!</span> THE FINALS await…`;
       enterFinals(p);
+      setTimeout(()=>{if(G.b3d&&G.b3d.focusZoomOff)G.b3d.focusZoomOff();},1600);   /* GOAL: no question follows */
     }else{
       beginQuestionPhase(lockedMsg);
     }
-    setTimeout(()=>{if(G.b3d&&G.b3d.focusZoomOff)G.b3d.focusZoomOff();},1600);
   });
   G.b3d.pulse(from+1,p.color);
   castSend({type:'move',playerIdx:p.id,from,to,landCat:G.landCat||null});
@@ -8352,6 +8355,7 @@ function pickAnswer(i){
   const inFinals=G.phase==='finals';
   G.phase='reveal';clearInterval(G.timerInt);G.b3d.setDanger(false);timerHide();Audio_.stopMusic();   /* v17.14 */
   if(G.b3d&&G.b3d.catBillRelease)G.b3d.catBillRelease();   /* v17.19 */
+  if(G.b3d&&G.b3d.focusZoomOff)G.b3d.focusZoomOff();
   const q=G.current.q,p=G.current.p;
   const correct=i===q.answer;
   lockAnswers();markAnswers(i,correct);
@@ -8836,6 +8840,7 @@ function rvTurn(m){
 function rvReveal(m){
   clearInterval(RV.timerInt);Audio_.stopMusic();
   if(G.r3d&&G.r3d.catBillRelease)G.r3d.catBillRelease();   /* v17.19 */
+  if(G.r3d&&G.r3d.focusZoomOff)G.r3d.focusZoomOff();
   G.r3d.setDanger(false);
   rvEl('tvTimer').style.visibility='hidden';
   /* v17.17: the reveal packet carries the answering player + wedge/score state
@@ -8884,7 +8889,7 @@ function rvMove(m){
       rvEl('tvCat').textContent=name;rvEl('tvCat').style.color=col;
       if(G.r3d.catReveal){const v=spacePos(m.to);G.r3d.catReveal(name,col,{x:v.x,y:0,z:v.z});}
     }
-    setTimeout(()=>{if(G.r3d&&G.r3d.focusZoomOff)G.r3d.focusZoomOff();},1600);
+    if(m.to>=60)setTimeout(()=>{if(G.r3d&&G.r3d.focusZoomOff)G.r3d.focusZoomOff();},1600);   /* GOAL: no question follows */
   });
 }
 function rvPawns(m){
