@@ -52,6 +52,10 @@ input:focus,select:focus{border-color:var(--accent)}
 /* v17.13: version chip + device-info chip share one centred row under the logo */
 .verrow{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px}
 .verrow .verchip{margin-top:0}
+/* v17.18: lobby sound toggle — glass chip pinned to the lobby's top-right corner */
+.mutebtn{position:absolute;top:10px;right:12px;z-index:5;font-size:16px;line-height:1;cursor:pointer;
+  background:rgba(30,38,74,.78);border:1px solid #3a4580;border-radius:999px;padding:7px 11px;color:#aab4e8}
+.mutebtn:hover{border-color:#5a6ac0}
 /* v17.12: the app icon as a soft background watermark at the top of the lobby —
    z-index:-1 keeps it behind every card/text but above the page gradient, and a
    radial mask fades its edges so it blends into the backdrop. */
@@ -356,6 +360,7 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
 
 <!-- ================= SENDER: LOBBY ================= -->
 <div id="screen-lobby" class="screen">
+  <button class="mutebtn" id="btnMute" title="Toggle sound" aria-label="Toggle sound">🔊</button>
   <div class="logo">TRIVIAL</div>
   <div class="tagline">Answer on your phone. Watch the battle on the big screen.</div>
   <!-- v17.13: the old "This device" role card is gone (role auto-detects now);
@@ -677,7 +682,7 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
 <script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
 <script>
 'use strict';
-const APP_VERSION='17.17'; /* keep in sync with build.gradle versionName + sw.js CACHE */
+const APP_VERSION='17.18'; /* keep in sync with build.gradle versionName + sw.js CACHE */
 /* v17.13: friendly device name for the lobby info chip, parsed from the user
    agent. Android Chrome's UA-reduction can hide the real model behind a
    single-letter placeholder — fillDevInfo() then upgrades the label from
@@ -738,7 +743,7 @@ function showScreen(id){['screen-lobby','screen-loading','screen-controller'].fo
 /* ---------------- audio (procedural, no files) ---------------- */
 const Audio_=(()=>{
   let ctx=null,master=null,muted=store.get('muted',false);
-  let musicTimer=null,musicNodes=[],musicBus=null;
+  let musicTimer=null,musicNodes=[],musicNodeStops=[],musicBus=null,musicLevel=1,musicGen=0;
   function ensure(){
     if(ctx)return ctx;
     const AC=window.AudioContext||window.webkitAudioContext; if(!AC)return null;
@@ -780,13 +785,15 @@ const Audio_=(()=>{
       g.gain.exponentialRampToValueAtTime(0.0001,t+0.3);
       src.connect(f);f.connect(g);g.connect(master);src.start(t);},
     tick(){const c=ensure();if(c)tone(1250,c.currentTime,0.05,'square',0.07);},
-    /* duck the music bed so a sting cuts through, then bring it back up */
+    /* duck the music bed so a sting cuts through, then bring it back up —
+       restores to the CURRENT music level (musicLevel), not a hardcoded 1,
+       so a stop during the hold can't be resurrected by a late restore */
     duck(depth,hold){if(!musicBus||!ctx)return;const t=ctx.currentTime;
       musicBus.gain.cancelScheduledValues(t);
       musicBus.gain.setValueAtTime(Math.max(0.0001,musicBus.gain.value),t);
       musicBus.gain.linearRampToValueAtTime(depth,t+0.08);
       musicBus.gain.setValueAtTime(depth,t+hold);
-      musicBus.gain.linearRampToValueAtTime(1,t+hold+0.7);},
+      musicBus.gain.linearRampToValueAtTime(Math.max(0.0001,musicLevel),t+hold+0.7);},
     /* answer-reveal sting: music ducks, a bright run resolves onto the
        tonic chord — the music "references" the right answer */
     correct(){const c=ensure();if(!c)return;const t=c.currentTime;
@@ -804,86 +811,221 @@ const Audio_=(()=>{
       noise(t+0.86,0.7,0.12,3000);},
     wedge(){const c=ensure();if(c)tone(1567,c.currentTime,0.12,'triangle',0.14);},
     /* generative game-show music — seeded per category+question so every
-       question gets its own tune, but always with chords, bass, arps and drums */
+       question gets its own tune, but always with chords, bass, arps and drums.
+       v17.18: rebuilt engine — avalanche-hashed seed with DISJOINT lanes for
+       scale/root/tempo/progression/timbre (nothing correlated), real chord
+       voicings in a fixed octave window, layered voices (detuned pad through a
+       moving lowpass, kick+bass+clap+hats groove, seeded arp patterns into a
+       shared feedback delay), bar-counted arrangement (intro → groove A → B →
+       loop with fills), 100ms-tick scheduler with resync + node pruning, and
+       fade-in/out on the bus. */
     startMusic(seedText){
-      const c=ensure();if(!c)return;api.stopMusic();
+      const c=ensure();if(!c)return;api.stopMusic(0.05); /* hard-cut any old tune */
       if(!musicBus){musicBus=c.createGain();musicBus.connect(master);}
-      musicBus.gain.cancelScheduledValues(c.currentTime);
-      musicBus.gain.setValueAtTime(1,c.currentTime);
-      let h=0;for(const ch of seedText)h=(h*31+ch.charCodeAt(0))>>>0;
+      const t0=c.currentTime;
+      musicBus.gain.cancelScheduledValues(t0);
+      musicBus.gain.setValueAtTime(0.0001,t0);
+      musicBus.gain.linearRampToValueAtTime(1,t0+0.8); /* graceful fade-in */
+      musicLevel=1;const gen=++musicGen;
+      /* FNV-1a hash + avalanche finalization, then per-lane re-mixing so each
+         musical parameter draws from an independent bit pattern */
+      const mix=x=>{x^=x>>>16;x=Math.imul(x,0x45d9f3b);x^=x>>>16;return x>>>0;};
+      let h=2166136261;const s=String(seedText||'');
+      for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}
+      h=mix(h);
+      const lane=k=>mix(h^Math.imul(k+1,0x9e3779b1));
       /* v17.7 — per-category mood: the seed starts with the category name
-         ("cat¶question"), so resolve its thematic group via majorOf and pull a
-         matching scale pool / tempo range / pad & pluck timbre. THE FINALS
-         gets its own dramatic set. Every question still gets its own tune —
-         the seeded picks below vary within the category's profile. */
-      const catName=String(seedText||'').split('¶')[0];
+         ("cat¶question"), so resolve its thematic group via majorOf; typed
+         custom names hash deterministically into one of the 10 groups instead
+         of falling through to a flat default. THE FINALS keeps its dark set. */
+      const catName=s.split('¶')[0];
       const FINAL=/final/i.test(catName);
       const mj=(!FINAL&&typeof majorOf==='function')?majorOf(catName):null;
-      const GI={ /* group index → timbre profile (pad chord + arp pluck waves) */
-        0:['sine','triangle'],1:['triangle','sine'],2:['sawtooth','square'],3:['square','triangle'],
-        4:['triangle','square'],5:['sawtooth','sine'],6:['sine','sine'],7:['triangle','triangle'],
-        8:['sawtooth','square'],9:['square','sine']};
-      const gp=(!FINAL&&mj&&GI[mj.g])?GI[mj.g]:['sawtooth','triangle'];
-      const padWave=gp[0],pluckWave=gp[1];
-      const scales=FINAL?[[0,2,3,7,8],[0,1,5,7,8]]:[[0,2,4,7,9],[0,3,5,7,10],[0,2,4,5,7,9],[0,3,5,6,7,10],[0,2,3,7,8,10]];
+      const gIdx=FINAL?-1:(mj?mj.g:mix(h^0x51ab3d)%10); /* -1 = finals profile */
+      /* group index → {scale pool, pad wave, pluck wave, tempo range}: every
+         group gets a distinct character — bright major, warm lydian-ish,
+         stately minor, dorian world-music, pentatonic-blues playfulness, dark
+         tech phrygian, etc. Pads always run through the moving lowpass below,
+         so even the saw entries never read as a raw default tone. */
+      const MOODS=[
+        {sc:[[0,2,3,7,8],[0,3,5,7,10]],pad:'triangle',pl:'sine',tLo:84,tHi:116},   /* 0 History — stately minor */
+        {sc:[[0,2,4,7,9],[0,2,4,6,7,9]],pad:'sine',pl:'triangle',tLo:88,tHi:124},  /* 1 Science — bright / lydian-ish */
+        {sc:[[0,2,3,5,7,9,10],[0,1,3,5,7,8,10]],pad:'triangle',pl:'square',tLo:86,tHi:120}, /* 2 Geography — dorian / phrygian */
+        {sc:[[0,2,4,7,9],[0,2,4,5,7,9]],pad:'sawtooth',pl:'square',tLo:92,tHi:128},/* 3 Movies & TV — bright major */
+        {sc:[[0,3,5,7,10],[0,2,3,7,8,10]],pad:'square',pl:'triangle',tLo:96,tHi:132},/* 4 Games & Geek — minor chiptune */
+        {sc:[[0,2,4,5,7,9,10],[0,2,4,7,9]],pad:'sawtooth',pl:'sine',tLo:96,tHi:132},/* 5 Sports — mixolydian drive */
+        {sc:[[0,2,4,6,7,9,10],[0,2,4,7,9,11]],pad:'triangle',pl:'sine',tLo:84,tHi:118}, /* 6 Music — warm lydian */
+        {sc:[[0,3,5,6,7,10],[0,3,5,7,10]],pad:'triangle',pl:'square',tLo:90,tHi:124},/* 7 Food — pentatonic-blues */
+        {sc:[[0,2,3,5,7,8,10],[0,2,3,7,8]],pad:'sine',pl:'triangle',tLo:86,tHi:120},/* 8 Animals — natural minor */
+        {sc:[[0,1,3,5,7,8,10],[0,2,3,7,8]],pad:'sawtooth',pl:'square',tLo:90,tHi:126}]; /* 9 Tech/Art — dark phrygian */
+      const mood=FINAL?{sc:[[0,2,3,7,8],[0,1,5,7,8]],pad:'sawtooth',pl:'triangle',tLo:116,tHi:152}:MOODS[gIdx];
+      const sc=mood.sc[lane(1)%mood.sc.length];
       const roots=[110,123.47,130.81,146.83,164.81];
-      const sc=scales[h%scales.length],root=roots[(h>>>3)%roots.length];
-      const tLo=FINAL?116:84,tHi=FINAL?152:128;   /* per-mood tempo range */
-      const tempo=tLo+((h>>>5)%Math.max(1,tHi-tLo)),beat=60/tempo;
-      /* seeded 4-bar chord progression, in scale degrees (I–vi–IV–V etc.) */
-      const PROGS=[[0,5,3,4],[0,3,4,3],[0,4,5,3],[0,5,4,3]];
-      const prog=PROGS[(h>>>7)%PROGS.length];
-      const noteOf=deg=>root*Math.pow(2,sc[((deg%sc.length)+sc.length)%sc.length]/12)*((deg>=0&&deg<sc.length)?1:2);
-      /* tight noise burst through a highpass = hi-hat */
-      const hat=(t,v)=>{const len=Math.max(1,Math.floor(c.sampleRate*0.035)),buf=c.createBuffer(1,len,c.sampleRate),d=buf.getChannelData(0);
+      const root=roots[lane(2)%roots.length];
+      const tempo=mood.tLo+(lane(3)%Math.max(1,mood.tHi-mood.tLo)),beat=60/tempo;
+      /* seeded 4-bar progressions as CHORD VOICINGS: each bar is a set of
+         scale-degree indices (values ≥ sc.length wrap up an octave via the
+         fixed noteOf below) kept inside one octave window, so voicings stay
+         consistent bar-to-bar. Each progression also carries a 7th-chord
+         colour variant, chosen by the seed. */
+      const PROGS=[
+        [[[0,2,4],[5,7,9],[3,5,7],[4,6,8]],[[0,2,4,6],[5,7,9,11],[3,5,7,9],[4,6,8,10]]], /* I–vi–IV–V (±7ths) */
+        [[[0,2,4],[3,5,7],[5,7,9],[4,6,8]],[[0,2,4,6],[3,5,7,9],[5,7,9,11],[4,6,8]]],    /* I–IV–vi–V */
+        [[[0,2,4],[4,6,8],[5,7,9],[3,5,7]],[[0,2,4,6],[4,6,8,10],[5,7,9,11],[3,5,7,9]]],  /* I–V–vi–IV */
+        [[[0,2,4],[5,7,9],[0,2,4],[3,5,7]],[[0,2,4,6],[5,7,9,11],[0,2,4,6],[3,5,7,9]]]];  /* I–vi–I–IV */
+      const pi=lane(4)%PROGS.length;
+      const prog=PROGS[pi][(lane(7)&1)]; /* 7th-chord colour variant, seeded */
+      /* fixed octave math: deg wraps through the scale with correct octaves,
+         negatives included (the old >=0&&<len test broke voicings per bar) */
+      const L=sc.length;
+      const noteOf=deg=>{const n=((deg%L)+L)%L,oct=Math.floor(deg/L);
+        return root*Math.pow(2,(sc[n]+12*oct)/12);};
+      /* chord tones sit in a fixed octave window above the bass root */
+      const CHORD_OCT=1;
+      /* ---- voice builders (all → musicBus) ---- */
+      const hasPan=typeof c.createStereoPanner==='function';
+      const pan=v=>{if(!hasPan)return null;const p=c.createStereoPanner();p.pan.value=v;return p;};
+      const track=(o,st)=>{musicNodes.push(o);musicNodeStops.push(st);};
+      /* pad/keys: two detuned oscillators per chord tone through a lowpass with
+         a slow filter envelope (400→1200→600 Hz over the bar), soft ADSR that
+         overlaps into the next bar; ±15-cent pairs panned ±0.3 (mono fallback).
+         voicing = absolute scale degrees; CHORD_OCT lifts them into the pad
+         window above the bass root. */
+      const padChord=(t,voicing,dur)=>{
+        voicing.forEach(v=>{const f=noteOf(v+CHORD_OCT*L);
+          [-15,15].forEach((det,i)=>{
+            const o=c.createOscillator(),g=c.createGain(),fl=c.createBiquadFilter();
+            o.type=mood.pad;o.frequency.value=f;o.detune.value=det;
+            fl.type='lowpass';
+            fl.frequency.setValueAtTime(400,t);
+            fl.frequency.linearRampToValueAtTime(1200,t+dur*0.5);
+            fl.frequency.linearRampToValueAtTime(600,t+dur);
+            g.gain.setValueAtTime(0.0001,t);
+            g.gain.linearRampToValueAtTime(0.03,t+0.3);          /* ~0.3s attack */
+            g.gain.setValueAtTime(0.03,t+dur*0.75);
+            g.gain.linearRampToValueAtTime(0.0001,t+dur+0.45);   /* release overlaps next bar */
+            o.connect(fl);fl.connect(g);
+            const p=pan(i?0.3:-0.3);
+            if(p){g.connect(p);p.connect(musicBus);}else g.connect(musicBus);
+            o.start(t);o.stop(t+dur+0.5);track(o,t+dur+0.5);});});};
+      /* kick: sine 150→45 Hz drop */
+      const kick=t=>{const o=c.createOscillator(),g=c.createGain();
+        o.type='sine';o.frequency.setValueAtTime(150,t);
+        o.frequency.exponentialRampToValueAtTime(45,t+0.12);
+        g.gain.setValueAtTime(0.5,t);g.gain.exponentialRampToValueAtTime(0.0001,t+0.16);
+        o.connect(g);g.connect(musicBus);o.start(t);o.stop(t+0.2);track(o,t+0.2);};
+      /* bass: sustained-ish root (sine + triangle sub), one per beat */
+      const bassNote=(t,deg,dur)=>{const f=noteOf(deg)/2;
+        tone(f,t,dur,'sine',0.32,null,musicBus);
+        tone(f,t,dur,'triangle',0.1,null,musicBus);};
+      /* clap/snare: noise through bandpass ~1800Hz + a 200Hz tonal body click */
+      const clap=t=>{const len=Math.max(1,Math.floor(c.sampleRate*0.09)),buf=c.createBuffer(1,len,c.sampleRate),d=buf.getChannelData(0);
+        for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,1.6);
+        const src=c.createBufferSource();src.buffer=buf;
+        const f=c.createBiquadFilter();f.type='bandpass';f.frequency.value=1800;f.Q.value=0.9;
+        const g=c.createGain();g.gain.value=0.16;
+        src.connect(f);f.connect(g);g.connect(musicBus);src.start(t);
+        tone(200,t,0.05,'triangle',0.08,140,musicBus);};
+      /* hats: highpassed noise bursts, seeded velocity, optional open hat */
+      const hat=(t,v,open)=>{const dur=open?0.22:0.035;
+        const len=Math.max(1,Math.floor(c.sampleRate*dur)),buf=c.createBuffer(1,len,c.sampleRate),d=buf.getChannelData(0);
         for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*(1-i/len);
         const s=c.createBufferSource();s.buffer=buf;
-        const f=c.createBiquadFilter();f.type='highpass';f.frequency.value=6500;
+        const f=c.createBiquadFilter();f.type='highpass';f.frequency.value=open?5200:6800;
         const g=c.createGain();g.gain.value=v;
         s.connect(f);f.connect(g);g.connect(musicBus);s.start(t);};
-      let step=0,next=c.currentTime+0.1;
+      /* arp/lead pluck: fast exponential attack into the shared delay send */
+      let delaySend=null,delayNode=null;
+      const buildDelay=()=>{if(delaySend)return;
+        delaySend=c.createGain();delaySend.gain.value=0.5;
+        delayNode=c.createDelay(2);delayNode.delayTime.value=beat*0.75;
+        const fb=c.createGain();fb.gain.value=0.3;
+        const lp=c.createBiquadFilter();lp.type='lowpass';lp.frequency.value=2400;
+        delaySend.connect(delayNode);delayNode.connect(lp);lp.connect(fb);fb.connect(delayNode);
+        delayNode.connect(musicBus);};
+      const pluck=(t,f,v)=>{buildDelay();
+        const o=c.createOscillator(),g=c.createGain();
+        o.type=mood.pl;o.frequency.value=f;
+        g.gain.setValueAtTime(0.0001,t);
+        g.gain.exponentialRampToValueAtTime(v,t+0.008);          /* fast attack */
+        g.gain.exponentialRampToValueAtTime(0.0001,t+beat*0.9);
+        o.connect(g);g.connect(musicBus);g.connect(delaySend);
+        o.start(t);o.stop(t+beat);track(o,t+beat);};
+      /* seeded rhythm patterns: 3 sixteenth-note grids per section. Each cell
+         is 0 (rest) or a note event: bits 0–2 pick the chord tone, bit 3 flags
+         a passing tone above it. Re-seeded per arrangement loop via salt. */
+      const mkPatterns=salt=>{const r=lane(6),pats=[];
+        for(let k=0;k<3;k++){const seed=mix(r^Math.imul(k+1,0x85ebca6b)^Math.imul((salt|0)+1,0x27d4eb2f)),mask=[];
+          for(let i=0;i<16;i++){const on=(seed>>>i)&1;
+            mask.push(on?((1+((seed>>>(i+3))&6))|(((seed>>>(i+8))&1)<<3)):0);}
+          pats.push(mask);}
+        return pats;};
+      let patterns=mkPatterns(0);
+      /* ---- arrangement: bar-counted sections ---- */
+      const SEC=[{name:'intro',bars:4},{name:'A',bars:8},{name:'B',bars:8}];
+      const totalBars=SEC.reduce((a,s)=>a+s.bars,0);
+      let step=0,next=t0+0.12;
       musicTimer=setInterval(()=>{
+        if(gen!==musicGen)return;                 /* superseded by a newer tune */
         if(!ctx||ctx.state!=='running')return;
-        while(next<c.currentTime+0.4){
-          const bar=Math.floor(step/8)%4,deg=prog[bar],inBar=step%8;
-          if(inBar===0){ /* pad chord: two detuned saws per note through a lowpass */
-            [0,2,4].forEach(dd=>{const f=noteOf(deg+dd);
-              [-7,7].forEach(det=>{const o=ctx.createOscillator(),g=ctx.createGain(),fl=ctx.createBiquadFilter();
-                o.type=padWave;o.frequency.value=f;o.detune.value=det;
-                fl.type='lowpass';fl.frequency.value=padWave==='sawtooth'?850:1600;
-                g.gain.setValueAtTime(0.0001,next);g.gain.linearRampToValueAtTime(0.026,next+0.25);
-                g.gain.setValueAtTime(0.026,next+beat*6);g.gain.linearRampToValueAtTime(0.0001,next+beat*8);
-                o.connect(fl);fl.connect(g);g.connect(musicBus);o.start(next);o.stop(next+beat*8+0.1);musicNodes.push(o);});});
+        const now=ctx.currentTime;
+        if(next<now-0.2)next=now+0.05;            /* resync after a stall */
+        while(next<now+0.6){                      /* 0.6s lookahead */
+          const bar=Math.floor(step/8)%totalBars; /* absolute arrangement bar */
+          const secIdx=bar<4?0:bar<12?1:2;
+          const sec=SEC[secIdx];
+          const secStart=secIdx===0?0:secIdx===1?4:12;
+          const loopBar=(bar-secStart)%sec.bars;  /* bar within its section */
+          const voicing=prog[loopBar%prog.length];
+          const rootDeg=Math.min.apply(null,voicing); /* bass plays the chord root */
+          const inBar=step%8,sixt=step%16;
+          const groove=FINAL||secIdx>=1;          /* finals skip the intro entirely */
+          if(inBar===0){ /* pad chord — from bar 0 (even the intro gets a bed) */
+            padChord(next,voicing,beat*8);
+            if(secIdx===2&&loopBar===sec.bars-1)patterns=mkPatterns(step>>4); /* fresh arp patterns each loop */
           }
-          if(inBar===0||inBar===4){ /* bass on beats 1 & 3 — root, octave down */
-            tone(noteOf(deg)/2,next,beat*1.6,'sine',0.3,null,musicBus);
-            tone(noteOf(deg)/2,next,beat*1.6,'triangle',0.1,null,musicBus);
-          }
-          if(inBar===2||inBar===6){ /* snare-ish clap on beats 2 & 4 */
-            noise(next,0.09,0.09,2200,musicBus);
-          }
-          hat(next,inBar%2===0?0.05:0.028); /* hi-hats on every eighth */
-          if(inBar%2===1){ /* offbeat arp plucks cycling the chord, octave up */
-            const seq=[0,2,4,2+sc.length]; /* chord tones then octave root for lift */
-            const f=noteOf(deg+seq[(step>>1)%seq.length]+7);
-            const o=ctx.createOscillator(),g=ctx.createGain();o.type=pluckWave;o.frequency.value=f;
-            g.gain.setValueAtTime(0.0001,next);g.gain.exponentialRampToValueAtTime(0.075,next+0.015);
-            g.gain.exponentialRampToValueAtTime(0.0001,next+beat*1.2);
-            o.connect(g);g.connect(musicBus);o.start(next);o.stop(next+beat*1.5);
-            const o2=ctx.createOscillator(),g2=ctx.createGain();o2.type='square';o2.frequency.value=f*2;
-            g2.gain.setValueAtTime(0.0001,next);g2.gain.exponentialRampToValueAtTime(0.02,next+0.015);
-            g2.gain.exponentialRampToValueAtTime(0.0001,next+beat*0.8);
-            o2.connect(g2);g2.connect(musicBus);o2.start(next);o2.stop(next+beat);
-          }
-          if(inBar===7&&bar===3){ /* sparkle run into the next loop */
-            [7,9,11].forEach((dd,i)=>tone(noteOf(deg+dd)*2,next+i*beat*0.16,0.12,'triangle',0.06,null,musicBus));
-          }
-          next+=beat/2;step++;
+          if(groove&&(inBar===0||inBar===4))bassNote(next,rootDeg,beat*0.9);   /* bass per beat in full sections */
+          if(FINAL&&(inBar%2===0))bassNote(next,rootDeg,beat*0.8);             /* finals: driving 8th bass */
+          if(groove&&inBar===0)kick(next);                                      /* kick on beats 1 & 3 */
+          if(groove&&inBar===4)kick(next);
+          if(groove&&secIdx===2&&inBar===5&&loopBar%4===3)kick(next);          /* busier-section "and of 3" */
+          if(groove&&(inBar===2||inBar===6))clap(next);                        /* clap on beats 2 & 4 */
+          /* hats: seeded velocity pattern; open hat at section ends */
+          const hv=patterns[0][sixt];
+          if(hv)hat(next,0.018+(hv&7)*0.008,false);
+          if(secIdx===2&&loopBar===sec.bars-1&&inBar===7)hat(next,0.05,true);
+          /* arp/lead: seeded pattern in groove sections; chord tone + passing tone */
+          if(groove){const pat=patterns[1+(step>>4)%2];const pv=pat[sixt];
+            if(pv){const pass=(pv&8)?(voicing[pv%voicing.length]+1):voicing[pv%voicing.length];
+              pluck(next,noteOf(pass+(CHORD_OCT+1)*L),0.05+(pv&7)*0.008);}}
+          /* section-boundary fill every 8 bars: open hat + delay-throw sparkle */
+          if(bar%8===7){
+            if(inBar===6)hat(next,0.05,true);
+            if(inBar===7)[7,9,11].forEach((dd,i)=>tone(noteOf(rootDeg+dd+(CHORD_OCT+1)*L),next+i*beat*0.16,0.12,'triangle',0.05,null,musicBus));}
+          next+=beat/4;step++;   /* sixteenth-note grid */
+          /* prune finished nodes so musicNodes stays bounded */
+          if(musicNodeStops.length>64){
+            let w=0;
+            for(let i=0;i<musicNodeStops.length;i++){
+              if(musicNodeStops[i]<now){try{musicNodes[i].stop();}catch(e){}}
+              else{musicNodes[w]=musicNodes[i];musicNodeStops[w]=musicNodeStops[i];w++;}}
+            musicNodes.length=w;musicNodeStops.length=w;}
         }
-      },120);
+      },100);
     },
-    stopMusic(){if(musicTimer){clearInterval(musicTimer);musicTimer=null;}
-      musicNodes.forEach(o=>{try{o.stop();}catch(e){}});musicNodes=[];}
+    /* fade(fade seconds, default ~1.2s graceful tail) — zero-arg calls keep
+       working; startMusic's internal replacement uses a short fade */
+    stopMusic(fade){const f=(typeof fade==='number'&&fade>0)?fade:1.2;
+      const gen=++musicGen;if(musicTimer){clearInterval(musicTimer);musicTimer=null;}
+      musicLevel=0; /* a late duck-restore must not resurrect the bus */
+      if(!ctx||!musicBus){musicNodes=[];musicNodeStops=[];return;}
+      const t=ctx.currentTime;
+      musicBus.gain.cancelScheduledValues(t);
+      musicBus.gain.setValueAtTime(Math.max(0.0001,musicBus.gain.value),t);
+      musicBus.gain.linearRampToValueAtTime(0.0001,t+f);
+      const nodes=musicNodes,stops=musicNodeStops;musicNodes=[];musicNodeStops=[];
+      setTimeout(()=>{if(gen!==musicGen)return; /* a newer tune already reclaimed the bus */
+        nodes.forEach(o=>{try{o.stop();}catch(e){}});},(f+0.15)*1000);}
   };
   return api;
 })();
@@ -4563,14 +4705,18 @@ class Board3D{
       new THREE.MeshStandardMaterial({color:0xffd166,emissive:0x6b5416,metalness:0.7,roughness:0.35}));
     trim.rotation.x=-Math.PI/2;trim.position.y=-0.56;sc.add(trim);
     /* ---- centre pie: six wedges with darker confetti patterns ---- */
+    /* v17.18 T2: one colour per section = the category colour every UI surface
+       uses (CAT_COLORS — same table as catColor/G.catColors), so centre-pie
+       wedges, ring tiles, dividers and spokes all match banner/billboard/TV/pies */
+    const SEQ=this.iconCats.map((_,k)=>parseInt(CAT_COLORS[k%CAT_COLORS.length].slice(1),16));
     const GAP=WEDGE_GAP;
     for(let k=0;k<6;k++){
       const a0=-Math.PI/2+k*Math.PI/3, a1=a0+Math.PI/3;
       const w=new THREE.Mesh(
         new THREE.RingGeometry(0.18,PIE_R,48,1,-a1+GAP,Math.PI/3-GAP*2),
         new THREE.MeshStandardMaterial({
-          color:0xffffff,map:piePatternTexture(WEDGE_COLORS[k]),metalness:0.2,roughness:0.55,
-          emissive:WEDGE_COLORS[k],emissiveIntensity:0.10,side:THREE.DoubleSide}));
+          color:0xffffff,map:piePatternTexture(SEQ[k]),metalness:0.2,roughness:0.55,
+          emissive:SEQ[k],emissiveIntensity:0.10,side:THREE.DoubleSide}));
       w.rotation.x=-Math.PI/2;
       w.position.y=0.16;sc.add(w);
     }
@@ -4582,11 +4728,12 @@ class Board3D{
     /* ---- ring tiles: circular ring, 60 spaces on a circle ----
        Six 10-space sections around the 60-space loop (like the printed
        board): the first space of each section is a navy patterned divider
-       tile; the other nine are coloured tiles cycling the per-game shuffled
-       sequence so neighbouring tiles never share a colour. Every coloured
-       tile carries an icon FROM ITS SECTION'S CATEGORY — generated together
-       with that category's questions — one tone darker than its colour. */
-    const SEQ=shuffle(WEDGE_COLORS.slice());
+       tile; the other nine carry their SECTION'S CATEGORY COLOUR — the same
+       CAT_COLORS entry the banner/billboard/TV/pies use for that category.
+       Every coloured tile carries an icon FROM ITS SECTION'S CATEGORY —
+       generated together with that category's questions — one tone darker
+       than its colour. (v17.18 T2: SEQ derives from CAT_COLORS, not a
+       per-game shuffle of WEDGE_COLORS.) */
     const secIcons=[0,1,2,3,4,5].map(k=>this.sectionIcons(k));
     for(let i=0;i<GOAL;i++){
       const p=spacePos(i);
@@ -4596,7 +4743,7 @@ class Board3D{
       if(isDiv)tex=navyTileTexture(SEQ[Math.floor(i/10)]);
       else{
         const sec=Math.floor(i/10);
-        const col=SEQ[(sec+off)%6];
+        const col=SEQ[sec];   /* v17.18 T2: every tile of section k carries category k's colour */
         tex=tileTexture(col,pick(secIcons[sec]),RING_TD/RING_TW);
       }
       /* divider tiles are noticeably larger than regular tiles and sit a
@@ -4620,7 +4767,7 @@ class Board3D{
       new THREE.MeshStandardMaterial({color:0xffd166,emissive:0x7a5c10,metalness:0.6,roughness:0.35}));
     goalMesh.position.set(0,0.44,0);goalMesh.rotation.y=Math.PI/6;
     sc.add(goalMesh);this.spaceMeshes.push(goalMesh);
-    /* ---- six spokes of mixed-colour tiles ----
+    /* ---- six spokes of category-coloured tiles ----
        Spoke k points at 60° intervals, aligned with the divider tile that
        opens ring section k, so its tiles carry that section's category
        icons. Tiles are oriented tangentially (long side across the spoke)
@@ -4628,7 +4775,7 @@ class Board3D{
     for(let k=0;k<6;k++){
       const a=-Math.PI/2+k*Math.PI/3;
       for(let j=0;j<SPOKE_R.length;j++){
-        const col=SEQ[(j+k)%6];
+        const col=SEQ[k];   /* v17.18 T2: spoke k carries section k's colour */
         const m=new THREE.Mesh(
           new THREE.BoxGeometry(SPOKE_TD,0.09,SPOKE_TW),
           [sideTileMat(),sideTileMat(),
@@ -4752,7 +4899,7 @@ class Board3D{
     this.pGeo.setAttribute('color',new THREE.BufferAttribute(this.pCol,3));
     this.pGeo.setDrawRange(0,0);
     this.pPoints=new THREE.Points(this.pGeo,new THREE.PointsMaterial({
-      size:0.17,map:sparkTexture(),vertexColors:true,transparent:true,
+      size:0.42,map:sparkTexture(),vertexColors:true,transparent:true,
       blending:THREE.AdditiveBlending,depthWrite:false}));
     this.pPoints.frustumCulled=false;
     this.scene.add(this.pPoints);
@@ -4873,7 +5020,7 @@ class Board3D{
       p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;
       if(p.y<0.06&&p.g>0){p.y=0.06;p.vy*=-0.35;p.vx*=0.75;p.vz*=0.75;}
       let a=clamp(p.life/p.max,0,1);
-      if(p.tw)a*=0.62+0.38*Math.sin(t*p.tw+p.ph);
+      if(p.tw)a*=0.78+0.22*Math.sin(t*p.tw+p.ph);
       pos[w*3]=p.x;pos[w*3+1]=p.y;pos[w*3+2]=p.z;
       col[w*3]=p.r*a;col[w*3+1]=p.g*a;col[w*3+2]=p.b*a;
       P[w++]=p;
@@ -5320,7 +5467,7 @@ class Board3D{
        the board centre — the "wrong place" the field test reported). */
     if(this.focus!=null&&this.pawns.has(this.focus)){
       const p=this.pawns.get(this.focus).group.position;
-      const fz=fzNow,k=0.25+0.75*fz;
+      const fz=fzNow,k=0.10+0.90*fz;
       lx=p.x*k;ly=0.8;lz=p.z*k;
       const rad=(17-9*fz)*af,hgt=(23.5-13*fz)*af;
       cx=p.x*k+Math.cos(this.orbitA)*rad;cz=p.z*k+Math.sin(this.orbitA)*rad;cy=hgt;
@@ -6521,7 +6668,7 @@ function hostGuestThrow(p,roll){
     Audio_.whoosh();buzz(38);
     throwDice(roll,root,`${p.name} threw a ${roll}!`,'your pawn walks that many spaces',go);
   }
-  setTimeout(go,3400);
+  setTimeout(go,7600);   /* v17.18: must exceed worst-case settle (~5680ms) + 1500ms clear delay */
 }
 /* mirror the guest list into the lobby hint line */
 function lobbyGuests(){
@@ -6753,7 +6900,7 @@ function guestHandle(d){
     case 'reveal':{
       clearInterval(G.timerInt);timerHide();
       if(G.b3d&&G.b3d.setDanger)G.b3d.setDanger(false);
-      G.phase='reveal';
+      G.phase='reveal';Audio_.stopMusic();
       const q=(G.current&&G.current.q)||d.q;
       /* v17.10: the revealed ANSWER TEXT may be translated (facts stay English) */
       const qt=(G.current&&G.current.qTr)||q;
@@ -6821,11 +6968,11 @@ function guestHandle(d){
     case 'win':{
       clearInterval(G.timerInt);
       const p=(G.players||[]).find(x=>x.id===d.playerIdx);
-      G.phase='won';G.winner=p||null;
+      G.phase='won';G.winner=p||null;Audio_.stopMusic();
       const wm=$('#waitMsg');wm.classList.remove('hidden');
       wm.innerHTML=`<span class="finalbadge">🏆 WINNER</span><br><b style="color:${p?p.color:'#ffd166'}">${esc(p?p.name:'PLAYER')}</b> conquers THE FINALS and WINS!${d.turns?`<br><small>after ${d.turns} turns</small>`:''}`;
       const b=$('#btnNext');b.classList.remove('hidden');b.textContent='🏆 Play again';
-      if(G.b3d){if(G.b3d.confettiBurst)G.b3d.confettiBurst(220);if(G.b3d.fireworks)G.b3d.fireworks(14);if(G.b3d.winVortex)G.b3d.winVortex(5);if(G.b3d.focusOn)G.b3d.focusOn(d.playerIdx);}
+      if(G.b3d){if(G.b3d.confettiBurst)G.b3d.confettiBurst(220);if(G.b3d.fireworks)G.b3d.fireworks(14);if(G.b3d.winVortex)G.b3d.winVortex(5);if(G.b3d.focusOn)G.b3d.focusOn(null);}
       Audio_.fanfare();
       renderScoreboard();
       return;
@@ -6947,6 +7094,12 @@ function initPickDialog(){
 function pickSheet(seat){_pickCtx={seat:seat|0};renderPickGrid();$('#dlgPick').showModal();}
 function guestPicker(){_pickCtx={guest:true};renderPickGrid();$('#dlgPick').showModal();}
 function initLobby(){
+  /* v17.18: lobby sound toggle — icon mirrors the persisted mute state; toggling
+     also plays a click as audible feedback when unmuting */
+  const mb=$('#btnMute');
+  if(mb){const sync=()=>{mb.textContent=Audio_.muted?'🔇':'🔊';};
+    sync();
+    mb.onclick=()=>{Audio_.setMuted(!Audio_.muted);sync();Audio_.click();};}
   /* v17.7: restore per-seat piece picks + the guest's own pick, and wire the
      picker dialog once (chips live inside #playerNames, rebuilt on row changes) */
   G.pick=(G.pick&&typeof G.pick==='object')?G.pick:(store.get('picks',{})||{});
@@ -7338,7 +7491,7 @@ async function nextTurn(){
      does not start until the pawn has walked its roll and landed (see
      walkAfterRoll / beginQuestionPhase below). */
   G.current={p,ci:-1,cat:null,q:null};
-  G.phase='throw';G.lastTick=-1;
+  G.phase='throw';G.lastTick=-1;Audio_.stopMusic(); /* question music ends with the turn */
   /* controller UI */
   $('#turnDot').style.background=p.color;
   $('#turnName').textContent=p.name;
@@ -7597,8 +7750,7 @@ function dtFly(roll,root,x,y,vx,vy,msg,sub,onDone){
     draw();
     if(k>=1){
       m.classList.add('on');Audio_.thud();buzz([26,44,30]);
-      dtTimer=setTimeout(()=>{root.classList.remove('on','flying');m.classList.remove('on');},1500);
-      if(onDone)onDone();   /* v17.17: die has settled — start the walk */
+      dtTimer=setTimeout(()=>{root.classList.remove('on','flying');m.classList.remove('on');if(onDone)onDone();},1500); /* v17.18: walk starts when the overlay is CLEARED, not at settle */
       return;
     }
     dtRaf=requestAnimationFrame(frame);
@@ -7606,8 +7758,8 @@ function dtFly(roll,root,x,y,vx,vy,msg,sub,onDone){
   dtRaf=requestAnimationFrame(frame);
 }
 /* automatic throw (TV mirror / fallback): tossed in from a random side.
-   v17.17: optional onDone fires when the die settles (host-side guest throws
-   use it to start the pawn's walk exactly at settle time). */
+   v17.18: optional onDone fires when the dice overlay has CLEARED (host-side
+   guest throws use it to start the pawn's walk then). */
 function throwDice(roll,root,msg,sub,onDone){
   if(!root)return;
   const A=dtArea(),W=A.W,S=104;
@@ -7940,14 +8092,14 @@ function dt3SettleStep(now){
     Audio_.thud();buzz([26,44,30]);
     dt3Burst(DT3.die.position.x,DT3.die.position.y-DT3_HALF,0,1,0.5,true);
     clearTimeout(dtTimer);
+    const f=DT3.onDone;DT3.onDone=null;   /* v17.18: capture onDone now — fire it when the overlay is CLEARED */
     dtTimer=setTimeout(()=>{
       const r2=document.querySelector('#diceThrow');
       if(r2){r2.classList.remove('on','flying','d3');const m2=r2.querySelector('#dtMsg');if(m2)m2.classList.remove('on');}
       DT3.on=false;DT3.phase='off';
       cancelAnimationFrame(DT3.raf);DT3.raf=0;
+      if(f)f();
     },1500);
-    const f=DT3.onDone;DT3.onDone=null;   /* v17.17: die has settled — start the walk */
-    if(f)f();
   }
 }
 /* phone: arm the overlay and wait for the player to swipe the dice away */
@@ -8098,7 +8250,7 @@ function pickAnswer(i){
     return;
   }
   const inFinals=G.phase==='finals';
-  G.phase='reveal';clearInterval(G.timerInt);G.b3d.setDanger(false);timerHide();   /* v17.14 */
+  G.phase='reveal';clearInterval(G.timerInt);G.b3d.setDanger(false);timerHide();Audio_.stopMusic();   /* v17.14 */
   const q=G.current.q,p=G.current.p;
   const correct=i===q.answer;
   lockAnswers();markAnswers(i,correct);
@@ -8152,7 +8304,7 @@ function pickAnswer(i){
 function timeUp(){
   if(G.phase!=='question'&&G.phase!=='finals')return;
   const inFinals=G.phase==='finals';
-  G.phase='reveal';clearInterval(G.timerInt);G.b3d.setDanger(false);timerHide();   /* v17.14 */
+  G.phase='reveal';clearInterval(G.timerInt);G.b3d.setDanger(false);timerHide();Audio_.stopMusic();   /* v17.14 */
   Audio_.gong();G.b3d.shake();
   {const vp=spacePos(G.current.p.pos);
    G.b3d.burst({x:vp.x,y:0.4,z:vp.z},{n:40,colors:[0x576574,0x8395a7,0xc8d6e5],speed:1.3,up:0.9,life:1.0,grav:1.4});}
@@ -8263,7 +8415,7 @@ function askFinalsQ(){
     b.onclick=()=>pickAnswer(i);ans.appendChild(b);
   });
   timerShow();   /* v17.14: bar timer starts full at turn start */
-  G.b3d.focusOn(p.id);
+  G.b3d.focusOn(null);
   G.timerInt=setInterval(timerTick,150);
   sendTurnPacket();
   maybeTranslateCurrent();   /* v17.10: non-blocking — English stays until it lands */
@@ -8277,6 +8429,7 @@ function nextFinals(){
 function winMatch(p){
   G.phase='won';G.winner=p;
   G.finals.pending=null;
+  Audio_.stopMusic();   /* the question tune bows out for the victory fanfare */
   Audio_.fanfare();
   /* the longer the battle, the bigger the finale */
   const fw=clamp(8+Math.floor(G.turnCount/5),8,26);
@@ -8334,7 +8487,7 @@ function openPlayAgain(winner){
       startGame();};
     $('#paShuffle').onclick=()=>{Audio_.click();playCats=randomizeCatsList();renderPlayCats();};
     $('#paNew').onclick=()=>{Audio_.click();$('#dlgPlay').close();randomizeCats();startGame();};
-    $('#paLobby').onclick=()=>{Audio_.click();$('#dlgPlay').close();G.phase='idle';showScreen('screen-lobby');};
+    $('#paLobby').onclick=()=>{Audio_.click();Audio_.stopMusic();$('#dlgPlay').close();G.phase='idle';showScreen('screen-lobby');};
   }
   /* v17: fan a rematch notice out to the TV and every guest phone (castSend
      reaches all of them) so a guest's tap gets visible feedback too — the
@@ -8576,7 +8729,7 @@ function rvTurn(m){
   tick();RV.timerInt=setInterval(tick,200);
 }
 function rvReveal(m){
-  clearInterval(RV.timerInt);
+  clearInterval(RV.timerInt);Audio_.stopMusic();
   G.r3d.setDanger(false);
   rvEl('tvTimer').style.visibility='hidden';
   /* v17.17: the reveal packet carries the answering player + wedge/score state
@@ -8642,7 +8795,8 @@ function rvWin(m){
   rvEl('tvWinner').classList.remove('hidden');
   /* the longer the battle, the bigger the finale — same formula as the phone */
   const fw=clamp(8+Math.floor((m.turns||0)/5),8,26);
-  if(G.r3d){G.r3d.confettiBurst(220+fw*8);G.r3d.fireworks(fw);G.r3d.winVortex(6);G.r3d.focusOn(m.playerIdx);}
+  if(G.r3d){G.r3d.confettiBurst(220+fw*8);G.r3d.fireworks(fw);G.r3d.winVortex(6);G.r3d.focusOn(null);}
+  Audio_.stopMusic();   /* tune out, fanfare in — mirrors the phone */
   Audio_.fanfare();
 }
 /* shared receiver entry point — used by BOTH the Chromecast bus and the
