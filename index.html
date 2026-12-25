@@ -677,7 +677,7 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
 <script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
 <script>
 'use strict';
-const APP_VERSION='17.16'; /* keep in sync with build.gradle versionName + sw.js CACHE */
+const APP_VERSION='17.17'; /* keep in sync with build.gradle versionName + sw.js CACHE */
 /* v17.13: friendly device name for the lobby info chip, parsed from the user
    agent. Android Chrome's UA-reduction can hide the real model behind a
    single-letter placeholder — fillDevInfo() then upgrades the label from
@@ -6492,9 +6492,36 @@ function handleGuestMsg(g,msg){
   if(msg.type==='next'){showNextGo();}
   /* a guest swiped their dice throw — mirror it to the TV and the other phones
      so everyone sees the same tumble (their own phone already animated it) */
-  if(msg.type==='throw'){castSend({type:'throw',playerIdx:g.idx,roll:msg.roll|0});}
+  if(msg.type==='throw'){
+    castSend({type:'throw',playerIdx:g.idx,roll:msg.roll|0});
+    /* v17.17 TURN REORDER: the guest's swipe is this turn's trigger on the
+       HOST board too — replay the tumble on the host's own screen and walk
+       their pawn the moment the die settles. The guest phone only animates
+       cosmetically (it holds no question pools); the host owns the walk and
+       drives the stage-'question' packet + 'move' mirror back down. */
+    if(G.phase==='throw'&&G.current&&G.current.p.id===g.idx){
+      const gp=(G.players||[]).find(x=>x.id===g.idx);
+      if(gp)hostGuestThrow(gp,msg.roll|0);
+    }
+  }
   /* the guest tapped PLAY AGAIN on their win screen */
   if(msg.type==='again'&&G.phase==='won'){openPlayAgain(G.winner);}
+}
+/* v17.17: a guest swiped on their phone — tumble the die on the host's own
+   screen (its overlay is armed during a guest's turn) and walk their pawn
+   when it settles. A watchdog timer covers the case where the host's screen
+   is off and rAF is paused; walkAfterRoll's phase guard makes whichever
+   trigger arrives first win, so they can never double-walk. */
+function hostGuestThrow(p,roll){
+  const root=$('#diceThrow');
+  const go=()=>walkAfterRoll(p,roll);
+  if(root&&G.playRole!=='guest'){
+    root.classList.remove('armed');root.classList.add('flying');
+    const prompt=root.querySelector('#dtPrompt');if(prompt)prompt.innerHTML='';
+    Audio_.whoosh();buzz(38);
+    throwDice(roll,root,`${p.name} threw a ${roll}!`,'your pawn walks that many spaces',go);
+  }
+  setTimeout(go,3400);
 }
 /* mirror the guest list into the lobby hint line */
 function lobbyGuests(){
@@ -6641,8 +6668,14 @@ function guestHandle(d){
       const mine=d.playerIdx===G.myIdx;
       G.turnRoll=d.roll||0;
       const p=(G.players||[]).find(x=>x.id===d.playerIdx)||G.players[d.playerIdx]||null;
-      G.current={p,ci:Math.max(0,G.cats.indexOf(d.cat)),cat:d.cat,q:d.q,qTr:d.qTr||null};
-      G.deadline=d.deadline;G.phase=d.finals?'finals':'question';G.lastTick=-1;
+      /* v17.17 two-stage turn packet: stage 'throw' OPENS the turn (no question
+         yet — the pawn is about to walk its roll); stage 'question' arrives
+         after the landing and carries q + deadline. Guests hold no question
+         pools, so everything question-side renders from this packet only. */
+      const hasQ=!!d.q;
+      G.current={p,ci:hasQ?Math.max(0,G.cats.indexOf(d.cat)):-1,cat:d.cat||null,q:d.q||null,qTr:d.qTr||null};
+      G.deadline=d.deadline||null;
+      G.phase=hasQ?(d.finals?'finals':'question'):'throw';G.lastTick=-1;
       if(G.b3d&&G.b3d.setDanger)G.b3d.setDanger(false);
       $('#turnDot').style.background=p?p.color:'#8395a7';
       $('#turnName').textContent=p?p.name:'—';
@@ -6650,25 +6683,52 @@ function guestHandle(d){
       $('#btnNext').classList.add('hidden');
       const wm=$('#waitMsg'),ans=$('#answers');
       ans.innerHTML='';ans.classList.remove('locked');
+      /* v17.17: an ARMED overlay swallows every tap beneath it (pointer-events:
+         auto). It survives when the HOST swiped this throw on the guest's behalf
+         (no local animation runs to clear it) — disarm it whenever a fresh turn
+         packet supersedes the waiting state. A locally-running flight is NOT
+         armed (removed at launch) and is pointer-events:none, so it never blocks
+         answers and is left to finish on its own. */
+      {const dt=$('#diceThrow');
+       if(dt&&dt.classList.contains('armed')){
+         cancelAnimationFrame(dtRaf);clearTimeout(dtTimer);cancelAnimationFrame(DT3.raf);DT3.raf=0;
+         dt.classList.remove('on','armed','flying','d3');
+         const m=dt.querySelector('#dtMsg');if(m)m.classList.remove('on');
+         const pr=dt.querySelector('#dtPrompt');if(pr)pr.innerHTML='';
+         DT3.on=false;DT3.phase='off';dtSwipe=null;
+       }}
       if(mine){
-        /* this phone is on the clock — mirror the host controller UI exactly */
-        wm.classList.add('hidden');
-        $('#qText').textContent=(d.qTr||d.q).q;
-        (d.qTr||d.q).options.forEach((opt,i)=>{
-          const b=document.createElement('button');b.className='ans';b.textContent=opt;
-          b.onclick=()=>pickAnswer(i);ans.appendChild(b);
-        });
-        timerShow();
-        if(G.b3d&&G.b3d.focusOn)G.b3d.focusOn(d.playerIdx);
-        if(p)armSwipeThrow(p);
-        G.timerInt=setInterval(timerTick,150);
-        Audio_.startMusic(musicSeed(d.cat,d.q));
+        if(hasQ){
+          /* stage 'question': this phone is on the clock — mirror the host
+             controller UI exactly. (The dice throw already happened; do NOT
+             re-arm the overlay here.) */
+          wm.classList.add('hidden');
+          $('#qText').textContent=(d.qTr||d.q).q;
+          (d.qTr||d.q).options.forEach((opt,i)=>{
+            const b=document.createElement('button');b.className='ans';b.textContent=opt;
+            b.onclick=()=>pickAnswer(i);ans.appendChild(b);
+          });
+          timerShow();
+          if(G.b3d&&G.b3d.focusOn)G.b3d.focusOn(d.playerIdx);
+          G.timerInt=setInterval(timerTick,150);
+          Audio_.startMusic(musicSeed(d.cat,d.q));
+        }else{
+          /* stage 'throw': the dice is yours — clear the board UI and arm the
+             swipe. The walk + question follow from the host's packets. */
+          timerHide();
+          $('#qText').textContent='';
+          wm.classList.add('hidden');
+          if(G.b3d&&G.b3d.focusOn)G.b3d.focusOn(d.playerIdx);
+          if(p)armSwipeThrow(p);
+        }
       }else{
         /* somebody else's turn — lightweight wait screen, no question UI */
         $('#qText').textContent='Get ready…';
         timerHide();
         wm.classList.remove('hidden');
-        wm.innerHTML=`<div class="spin" style="margin:0 auto 10px"></div>Waiting for <b style="color:${p?p.color:'#fff'}">${esc(p?p.name:'the host')}</b> to answer…`;
+        wm.innerHTML=hasQ
+          ?`<div class="spin" style="margin:0 auto 10px"></div>Waiting for <b style="color:${p?p.color:'#fff'}">${esc(p?p.name:'the host')}</b> to answer…`
+          :`<div class="spin" style="margin:0 auto 10px"></div><b style="color:${p?p.color:'#fff'}">${esc(p?p.name:'Someone')}</b> is throwing the dice…`;
         if(G.b3d&&G.b3d.focusOn)G.b3d.focusOn(d.playerIdx);
       }
       return;
@@ -6678,13 +6738,14 @@ function guestHandle(d){
          (the reveal line uses it), but only swap visible text when this phone
          actually shows the question UI (the mine-branch renders answer buttons;
          the wait screen leaves #answers empty) */
-      if(!m.qTr||!G.current)return;
-      G.current.qTr=m.qTr;
+      /* v17.17: was reading an undefined `m` — use the handler param `d` */
+      if(!d.qTr||!G.current)return;
+      G.current.qTr=d.qTr;
       const ansEl=$('#answers');
       if(ansEl&&ansEl.children.length){
-        const qt=$('#qText');if(qt&&m.qTr.q)qt.textContent=m.qTr.q;
+        const qt=$('#qText');if(qt&&d.qTr.q)qt.textContent=d.qTr.q;
         $$('#answers .ans').forEach((b,i)=>{
-          if(m.qTr.options&&m.qTr.options[i]!=null)b.textContent=m.qTr.options[i];
+          if(d.qTr.options&&d.qTr.options[i]!=null)b.textContent=d.qTr.options[i];
         });
       }
       return;
@@ -6698,9 +6759,21 @@ function guestHandle(d){
       const qt=(G.current&&G.current.qTr)||q;
       lockAnswers();markAnswers(d.choice,d.correct);
       const wm=$('#waitMsg');wm.classList.remove('hidden');
+      /* v17.17: the host's reveal carries the answering player + new wedge/score
+         state — sync it so scoreboard and slices stay consistent */
+      if(d.playerIdx!=null){
+        const pl=(G.players||[]).find(x=>x.id===d.playerIdx);
+        if(pl){if(d.wedges)pl.wedges=d.wedges;if(d.score!=null)pl.score=d.score;}
+      }
+      renderScoreboard();
       if(d.correct){
         Audio_.correct();
-        wm.innerHTML=`<span style="color:var(--good);font-weight:800">✔ Correct!</span>${factLine(q)}`;
+        /* v17.17: mirror the host's wording — the slice belongs to the category
+           the pawn landed on BEFORE the question (G.current.cat rides the
+           turn packet; ci maps it to its colour) */
+        const catNow=(G.current&&G.current.cat)||'';
+        const plNow=(G.players||[]).find(x=>x.id===d.playerIdx);
+        wm.innerHTML=`<span style="color:var(--good);font-weight:800">✔ Correct!</span>${plNow?' '+esc(plNow.name):''}${catNow?` grabbed a <b style="color:${catColor(G.current.ci)}">${esc(catNow)}</b> slice.`:''}${factLine(q)}`;
       }else{
         Audio_.wrong();
         if(G.b3d&&G.b3d.shake)G.b3d.shake();
@@ -7251,10 +7324,8 @@ async function startMatch(names,cats){
   $('#btnNext').onclick=()=>{Audio_.click();showNextGo();};
   setTimeout(nextTurn,900);
 }
-function nextCatIdx(){
-  if(G.turn>0&&G.turn%G.cats.length===0){G.deckRound++;G.deck=shuffle(G.deck.map((_,i)=>i));}
-  return G.deck[G.turn%G.deck.length];
-}
+/* v17.17: deck rotation retired — the question category now comes from the
+   space the pawn lands on (walkAfterRoll → beginQuestionPhase) */
 async function nextTurn(){
   if(G.phase==='won')return;
   G.turn++;G.turnCount++;
@@ -7262,14 +7333,81 @@ async function nextTurn(){
   const p=G.players[G.turn%G.players.length];
   /* a player who fumbled THE FINALS gets a fresh set of 3 on their next turn */
   if(G.finals.pending===p.id){startFinals(p);return;}
-  const ci=nextCatIdx(),cat=G.cats[ci];
+  /* v17.17 TURN REORDER: roll → walk → land → category → question → answer.
+     The turn now OPENS at the dice throw: no question is drawn and the clock
+     does not start until the pawn has walked its roll and landed (see
+     walkAfterRoll / beginQuestionPhase below). */
+  G.current={p,ci:-1,cat:null,q:null};
+  G.phase='throw';G.lastTick=-1;
+  /* controller UI */
+  $('#turnDot').style.background=p.color;
+  $('#turnName').textContent=p.name;
+  $('#qText').textContent='';
+  $('#waitMsg').classList.add('hidden');
+  $('#btnNext').classList.add('hidden');
+  const ans=$('#answers');ans.innerHTML='';ans.classList.remove('locked');
+  timerHide();   /* v17.17: the bar timer starts only when the question appears */
+  G.b3d.setDanger(false);
+  G.b3d.focusOn(p.id);
+  /* pre-roll so every receiver mirrors the SAME value the throw will show */
+  G.turnRoll=1+Math.floor(Math.random()*6);
+  armSwipeThrow(p);
+  sendTurnPacket();   /* stage 'throw' — no q/deadline yet */
+}
+/* v17.17: the dice has settled — the pawn walks its roll NOW, before any
+   question exists. On landing: GOAL-lock clamp, category billboard reveal,
+   then either THE FINALS (GOAL reached with pies unlocked) or the question
+   phase draws from the category of the space it landed on. */
+function walkAfterRoll(p,roll){
+  /* v17.17: only the turn-opening throw drives a walk — guards against a
+     double trigger (e.g. host swiping on behalf of a guest who also swiped) */
+  if(G.phase!=='throw')return;
+  G.phase='walking';
+  const from=p.pos;
+  let target=p.pos+roll;
+  const unlocked=catsUnlocked(p);
+  let lockedMsg='';
+  if(target>=GOAL&&!unlocked){
+    target=GOAL-1;
+    const need=piesNeeded()-piesDone(p);
+    lockedMsg=` <span style="color:var(--warn)">🔒 GOAL is locked — you still need ${need} more full pie${need>1?'s':''}!</span>`;
+  }
+  p.pos=Math.min(GOAL,target);
+  const to=p.pos;
+  /* v17.14: zoom the camera in on the travelling pawn, ease back out on landing */
+  if(G.b3d.focusZoomOn)G.b3d.focusZoomOn(p.id);
+  G.b3d.movePawn(p.id,to,()=>{
+    landedCatBanner(to);   /* v17.16 billboard: names the landing category */
+    if(to>=GOAL&&catsUnlocked(p)){
+      const wm=$('#waitMsg');wm.classList.remove('hidden');
+      wm.innerHTML=`<span style="color:var(--good);font-weight:800">🏆 ${esc(p.name)} reached the GOAL!</span> THE FINALS await…`;
+      enterFinals(p);
+    }else{
+      beginQuestionPhase(lockedMsg);
+    }
+    setTimeout(()=>{if(G.b3d&&G.b3d.focusZoomOff)G.b3d.focusZoomOff();},1400);
+  });
+  G.b3d.pulse(from+1,p.color);
+  castSend({type:'move',playerIdx:p.id,from,to});
+}
+/* v17.17: the pawn has landed — reveal is done; draw a question from the
+   category of the landing space and start the clock. lockedMsg (GOAL-lock
+   notice, if any) is prefixed to the waiting line while questions generate. */
+async function beginQuestionPhase(lockedMsg){
+  const p=G.current.p,to=p.pos;
+  /* the landing space decides the category — 10 spaces per category */
+  const cats=G.cats||[];
+  const name=cats.length?cats[Math.floor(to/10)%cats.length]:null;
+  const ci=name?Math.max(0,cats.indexOf(name)):0;
+  const cat=name||cats[0]||'';
   let qi=(G.qUsed=G.qUsed||{});
   qi[cat]=(qi[cat]==null?Math.floor(Math.random()*G.pools[cat].length):qi[cat]+1);
   /* category exhausted → 30 fresh questions behind a "please wait" screen */
   if(qi[cat]>=G.pools[cat].length)qi[cat]=await refillCategory(cat);
   const q=G.pools[cat][qi[cat]];
   (G.seenQ||(G.seenQ=new Set())).add(q.q.toLowerCase());
-  G.current={p,ci,cat,q};G.phase='question';G.lastTick=-1;
+  G.current.ci=ci;G.current.cat=cat;G.current.q=q;
+  G.phase='question';G.lastTick=-1;
   /* v17.10: if this question is already cached in the chosen language, show
      the translation straight away; otherwise English renders first and
      maybeTranslateCurrent() swaps it in when the AI answer lands */
@@ -7277,26 +7415,19 @@ async function nextTurn(){
   G.deadline=Date.now()+60000;
   G.b3d.setDanger(false);
   /* controller UI */
-  $('#turnDot').style.background=p.color;
-  $('#turnName').textContent=p.name;
-  /* v17.16: NO category banner at turn start — the category is revealed only
-     after the walk completes (landedCatBanner billboard on landing) */
   $('#qText').textContent=(G.current.qTr||q).q;
-  $('#waitMsg').classList.add('hidden');
+  const wm=$('#waitMsg');
+  if(lockedMsg){wm.classList.remove('hidden');wm.innerHTML=lockedMsg;}
+  else wm.classList.add('hidden');
   $('#btnNext').classList.add('hidden');
   const ans=$('#answers');ans.innerHTML='';ans.classList.remove('locked');
   (G.current.qTr||q).options.forEach((opt,i)=>{
     const b=document.createElement('button');b.className='ans';b.textContent=opt;
     b.onclick=()=>pickAnswer(i);ans.appendChild(b);
   });
-  timerShow();   /* v17.14: bar timer starts full at turn start */
-  G.b3d.focusOn(p.id);
-  /* roll the dice BEFORE the question appears; the player then SWIPES the screen
-     to throw it, and if the answer is correct that same roll moves the pawn */
-  G.turnRoll=1+Math.floor(Math.random()*6);
-  armSwipeThrow(p);
+  timerShow();   /* v17.17: the clock starts NOW — with the question */
   G.timerInt=setInterval(timerTick,150);
-  sendTurnPacket();
+  sendTurnPacket();   /* stage 'question' — full packet with q + deadline */
   maybeTranslateCurrent();   /* v17.10: non-blocking — English stays until it lands */
   Audio_.startMusic(musicSeed(cat,q));
 }
@@ -7368,10 +7499,14 @@ async function refillCategory(cat){
 }
 function sendTurnPacket(){
   if(!G.current)return;
-  /* v17.10: qTr carries the cached translation when one exists; late
+  /* v17.17: two-stage turn packet — stage 'throw' (turn opened, no question
+     yet) and stage 'question' (pawn has walked and landed; q + deadline ride
+     along). v17.10: qTr carries the cached translation when one exists; late
      translations go out as a separate 'qtr' packet from maybeTranslateCurrent */
+  const staged=G.phase==='question'||G.phase==='finals';
   castSend({type:'turn',playerIdx:G.current.p.id,cat:G.current.cat,catColor:catColor(G.current.ci),
-    finals:G.phase==='finals',roll:G.turnRoll||0,q:G.current.q,qTr:G.current.qTr||null,deadline:G.deadline});
+    finals:G.phase==='finals',roll:G.turnRoll||0,q:G.current.q||null,qTr:G.current.qTr||null,
+    deadline:G.deadline||null,stage:staged?'question':'throw'});
 }
 function timerTick(){
   const left=G.deadline-Date.now();
@@ -7416,8 +7551,9 @@ function dtArea(){
   return{W,top,bot,h:Math.max(240,bot-top)};
 }
 /* shared flight physics: gravity, wall bounces (each with a haptic tick), then a
-   centre-stage landing glide that settles on the rolled face */
-function dtFly(roll,root,x,y,vx,vy,msg,sub){
+   centre-stage landing glide that settles on the rolled face. v17.17: onDone
+   fires when the die has settled — the pawn's walk begins from there. */
+function dtFly(roll,root,x,y,vx,vy,msg,sub,onDone){
   if(!root)return;
   const scene=root.querySelector('#dtScene'),cube=root.querySelector('#dtCube'),m=root.querySelector('#dtMsg');
   if(!scene||!cube)return;
@@ -7462,14 +7598,17 @@ function dtFly(roll,root,x,y,vx,vy,msg,sub){
     if(k>=1){
       m.classList.add('on');Audio_.thud();buzz([26,44,30]);
       dtTimer=setTimeout(()=>{root.classList.remove('on','flying');m.classList.remove('on');},1500);
+      if(onDone)onDone();   /* v17.17: die has settled — start the walk */
       return;
     }
     dtRaf=requestAnimationFrame(frame);
   };
   dtRaf=requestAnimationFrame(frame);
 }
-/* automatic throw (TV mirror / fallback): tossed in from a random side */
-function throwDice(roll,root,msg,sub){
+/* automatic throw (TV mirror / fallback): tossed in from a random side.
+   v17.17: optional onDone fires when the die settles (host-side guest throws
+   use it to start the pawn's walk exactly at settle time). */
+function throwDice(roll,root,msg,sub,onDone){
   if(!root)return;
   const A=dtArea(),W=A.W,S=104;
   const fromLeft=Math.random()<0.5;
@@ -7483,16 +7622,16 @@ function throwDice(roll,root,msg,sub){
     const m=root.querySelector('#dtMsg');if(m)m.classList.remove('on');
     root.classList.add('on','flying','d3');
     DT3.on=true;dt3Resize();
-    dt3Launch(roll,x,y,vx,vy,msg,sub);
+    dt3Launch(roll,x,y,vx,vy,msg,sub,onDone);
     return;
   }
-  dtFly(roll,root,x,y,vx,vy,msg,sub);
+  dtFly(roll,root,x,y,vx,vy,msg,sub,onDone);
 }
 /* the big-screen version of the throw (receiver only) */
 function tvThrowDice(roll){
   const root=rvEl('diceThrow');if(!root)return;
   const pl=(RV.players||[]).find(p=>p.id===RV.lastTurn);
-  throwDice(roll,root,pl?`${pl.name} threw a ${roll}!`:`Threw a ${roll}!`,'your move depends on it — good luck!');
+  throwDice(roll,root,pl?`${pl.name} threw a ${roll}!`:`Threw a ${roll}!`,'their pawn walks that many spaces');
 }
 /* ---------------- v17.10: REAL 3D dice (Three.js) + shockwave particles ----------------
    The old dice were CSS cubes (#dtCube). Whenever Three.js is available — which
@@ -7501,7 +7640,7 @@ function tvThrowDice(roll){
    (gravity, restitution, friction, tumbling angular velocity) and every surface
    impact spawns a velocity-scaled shockwave ring + spark burst. The CSS-cube
    path below stays as the fallback for when the CDN or WebGL is unavailable. */
-const DT3={ok:false,on:false,raf:0,phase:'off',last:0,bursts:[],texDot:null,texRing:null};
+const DT3={ok:false,on:false,raf:0,phase:'off',last:0,bursts:[],texDot:null,texRing:null,onDone:null};
 const DT3_SZ=1.5,DT3_HALF=DT3_SZ/2;                       /* die size in world units */
 /* face value → outward normal (opposite faces sum to 7, like a real die) */
 const DT3_FACE={1:[0,1,0],2:[0,0,1],3:[1,0,0],4:[-1,0,0],5:[0,0,-1],6:[0,-1,0]};
@@ -7636,16 +7775,17 @@ function dt3Burst(x,y,nx,ny,strength,warm){
 }
 /* launch the die from a screen position with a swipe velocity (px/s).
    Falls through to the physics loop; resolves into dt3Settle → message. */
-function dt3Launch(roll,px,py,vxPx,vyPx,msg,sub){
+function dt3Launch(roll,px,py,vxPx,vyPx,msg,sub,onDone){
   const s=dt3Scale();
-  return dt3LaunchAt(roll,dt3Wx(px),dt3Wy(py),vxPx*s,-vyPx*s,msg,sub);
+  return dt3LaunchAt(roll,dt3Wx(px),dt3Wy(py),vxPx*s,-vyPx*s,msg,sub,onDone);
 }
-/* world-space core: position + velocity already in world units (y up) */
-function dt3LaunchAt(roll,wx,wy,vwx,vwy,msg,sub){
+/* world-space core: position + velocity already in world units (y up).
+   v17.17: onDone fires when the die settles — the pawn's walk begins there. */
+function dt3LaunchAt(roll,wx,wy,vwx,vwy,msg,sub,onDone){
   if(!DT3.ok)return false;
   const cl=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
   DT3.phase='fly';DT3.t0=performance.now();DT3.bounces=0;DT3.roll=roll||1;
-  DT3.msg=msg||'';DT3.sub=sub||'';
+  DT3.msg=msg||'';DT3.sub=sub||'';DT3.onDone=onDone||null;
   DT3.die.position.set(wx,wy,0);
   const sp=Math.hypot(vwx,vwy);
   DT3.vel.set(cl(vwx,-46,46),cl(vwy,7,48),0);          /* world-unit clamps */
@@ -7806,6 +7946,8 @@ function dt3SettleStep(now){
       DT3.on=false;DT3.phase='off';
       cancelAnimationFrame(DT3.raf);DT3.raf=0;
     },1500);
+    const f=DT3.onDone;DT3.onDone=null;   /* v17.17: die has settled — start the walk */
+    if(f)f();
   }
 }
 /* phone: arm the overlay and wait for the player to swipe the dice away */
@@ -7897,16 +8039,25 @@ function wireSwipeThrow(root){
     root.classList.remove('armed');root.classList.add('flying');
     const prompt=root.querySelector('#dtPrompt');if(prompt)prompt.innerHTML='';
     Audio_.whoosh();buzz(38);
-    castSend({type:'throw',playerIdx:p.id,roll:G.turnRoll||0});
+    /* v17.17: ONE roll value for both the relay and the local animation — the
+       host pre-rolled it in the turn packet (G.turnRoll); the fallback only
+       fires if a packet ever arrives without one */
     const roll=G.turnRoll||1+Math.floor(Math.random()*6);
-    const msg=`${p.name} threw a ${roll}!`,sub='answer correctly to move that many spaces';
+    castSend({type:'throw',playerIdx:p.id,roll});
+    /* v17.17 TURN REORDER: movement is unconditional — the pawn walks its
+       roll as soon as the die settles, THEN the question appears */
+    const msg=`${p.name} threw a ${roll}!`,sub='your pawn walks that many spaces';
     /* v17.10: launch the REAL 3D die from where it rests (world units);
        the CSS cube stays as the fallback when Three.js is unavailable */
+    /* v17.17: the walk is driven by THIS phone only when it owns turn logic
+       (solo / host). A guest's phone animates cosmetically — the host drives
+       the walk and pushes the stage-'question' packet + 'move' mirror down. */
+    const onSettle=G.playRole!=='guest'?()=>walkAfterRoll(p,roll):null;
     if(DT3.on&&DT3.ok&&DT3.phase==='idle'){
       const s=dt3Scale();
-      dt3LaunchAt(roll,DT3.die.position.x,DT3.die.position.y,vx*s,-vy*s,msg,sub);
+      dt3LaunchAt(roll,DT3.die.position.x,DT3.die.position.y,vx*s,-vy*s,msg,sub,onSettle);
     }else{
-      dtFly(roll,root,px,py,vx,vy,msg,sub);
+      dtFly(roll,root,px,py,vx,vy,msg,sub,onSettle);
     }
   };
   root.addEventListener('pointerup',release);
@@ -7952,55 +8103,36 @@ function pickAnswer(i){
   const correct=i===q.answer;
   lockAnswers();markAnswers(i,correct);
   const wm=$('#waitMsg');wm.classList.remove('hidden');
-  castSend({type:'reveal',choice:i,correct,q:G.current.q});
+  /* v17.17: a correct answer claims the slice of the category the pawn LANDED
+     on — the walk already happened before the question, so only wedge + score
+     change here. They ride the reveal packet so guests + TV stay in sync. */
+  if(correct&&!inFinals){
+    setTimeout(()=>Audio_.wedge(),350);
+    const cat=G.current.cat;
+    p.wedges[cat]=(p.wedges[cat]||0)+1;p.score+=100;
+  }else if(correct&&inFinals){
+    /* v17.17: bump finals score BEFORE the reveal packet so guests + TV see the
+       updated score in the same frame (was previously incremented after send) */
+    G.finals.got++;p.score+=100;
+  }
+  castSend({type:'reveal',playerIdx:p.id,choice:i,correct,q:G.current.q,wedges:p.wedges,score:p.score});
   if(correct){
     Audio_.correct();
     if(inFinals){
-      G.finals.got++;p.score+=100;
       if(G.finals.got>=G.finals.need){winMatch(p);return;}
       wm.innerHTML=`<span style="color:var(--good);font-weight:800">✔ Correct!</span> Finals cleared ${G.finals.got} of ${G.finals.need}. One more step to legend…${factLine(q)}`;
       G.finals.awaitNext=true;showNext('Next finals question ➜');
       renderScoreboard();
       return;
     }
-    setTimeout(()=>Audio_.wedge(),350);
-    const cat=G.current.cat;
-    p.wedges[cat]=(p.wedges[cat]||0)+1;p.score+=100;
-    const roll=G.turnRoll||1+Math.floor(Math.random()*6);
-    const from=p.pos;
-    let target=p.pos+roll;
-    const unlocked=catsUnlocked(p);
-    let lockedMsg='';
-    if(target>=GOAL&&!unlocked){
-      target=GOAL-1;
-      const need=piesNeeded()-piesDone(p);
-      lockedMsg=` <span style="color:var(--warn)">🔒 GOAL is locked — you still need ${need} more full pie${need>1?'s':''}!</span>`;
-    }
-    p.pos=Math.min(GOAL,target);
-    const to=p.pos;
-    /* v17.14: zoom the camera in on the travelling pawn, announce the category
-       of the space it lands on, then ease back out
-       v17.16: the category NAME is held back until the walk completes — the
-       reveal line first reads "grabbed a slice", and only on landing does it
-       name the category alongside the billboard */
-    if(G.b3d.focusZoomOn)G.b3d.focusZoomOn(p.id);
+    /* v17.17: celebration burst on the square the pawn landed on — no walking,
+       no GOAL check (both happened at throw time); Next is always offered */
     const ciNow=G.current.ci;
-    const okHead=`<span style="color:var(--good);font-weight:800">✔ Correct!</span> ${esc(p.name)} rolled a <b>${roll}</b> and grabbed a `;
-    const okTail=` slice.${lockedMsg}${factLine(q)}`;
-    G.b3d.movePawn(p.id,to,()=>{
-      if(G.phase==='reveal'&&!(to>=GOAL&&catsUnlocked(p)))
-        wm.innerHTML=okHead+`<b style="color:${catColor(ciNow)}">${esc(cat)}</b>`+okTail;
-      if(to>=GOAL&&catsUnlocked(p))enterFinals(p);
-      landedCatBanner(to);
-      setTimeout(()=>{if(G.b3d&&G.b3d.focusZoomOff)G.b3d.focusZoomOff();},1400);
-    });
-    G.b3d.pulse(from+1,p.color);
-    {const vp=spacePos(to);
+    wm.innerHTML=`<span style="color:var(--good);font-weight:800">✔ Correct!</span> ${esc(p.name)} grabbed a <b style="color:${catColor(ciNow)}">${esc(G.current.cat)}</b> slice.${factLine(q)}`;
+    {const vp=spacePos(p.pos);
      G.b3d.burst({x:vp.x,y:0.3,z:vp.z},{n:70,colors:[p.color,0xffd166,0xffffff],speed:2.6,up:2.6,life:1.3});
      G.b3d.ring({x:vp.x,y:0.25,z:vp.z},{n:26,colors:[p.color,0xffd166],speed:2.4});}
-    castSend({type:'move',playerIdx:p.id,from,to,wedges:p.wedges,score:p.score});
-    wm.innerHTML=okHead+'slice.'+lockedMsg+factLine(q);
-    if(to<GOAL||!catsUnlocked(p))showNext();
+    showNext();
   }else{
     if(inFinals){
       Audio_.wrong();G.b3d.shake();
@@ -8032,7 +8164,7 @@ function timeUp(){
   }else{
     wm.innerHTML=`<span style="color:var(--warn);font-weight:800">⏰ Time's up!</span> The answer was <b>${esc(((G.current.qTr||G.current.q).options)[G.current.q.answer])}</b>.${factLine(G.current.q)}`;
   }
-  castSend({type:'reveal',choice:-1,correct:false,q:G.current.q});
+  castSend({type:'reveal',playerIdx:G.current.p.id,choice:-1,correct:false,q:G.current.q});
   renderScoreboard();showNext();
 }
 function showNext(label){
@@ -8407,19 +8539,27 @@ function rvTurn(m){
   /* v17.16: NO category at turn start on the TV either — #tvCat stays empty
      until the walk completes and rvMove reveals the landing section */
   rvEl('tvCat').textContent='';
-  /* v17.10: qTr carries the host's cached translation of question+options —
-     render it when present, otherwise English (facts stay English) */
-  const tq=m.qTr||m.q;
-  rvEl('tvQ').textContent=tq.q;
   rvEl('tvFact').textContent='';
-  rvEl('tvTimer').style.visibility='visible';
   const opts=rvEl('tvOpts');opts.innerHTML='';
-  tq.options.forEach((o,i)=>{
-    const d=document.createElement('div');d.className='opt';d.textContent=o;opts.appendChild(d);
-  });
   G.r3d.setCatTint(m.catColor);
   G.r3d.focusOn(m.playerIdx);
   G.r3d.setDanger(false);
+  /* v17.17 two-stage turn packet: stage 'throw' opens the turn with NO question
+     yet — the pawn is walking its roll (mirrored by rvMove). Clear the question
+     UI and wait; only stage 'question'/'finals' renders q + options + timer. */
+  const tq=m.qTr||m.q;
+  if(!tq){
+    rvEl('tvQ').textContent='';
+    rvEl('tvTimer').style.visibility='hidden';
+    return;
+  }
+  /* v17.10: qTr carries the host's cached translation of question+options —
+     render it when present, otherwise English (facts stay English) */
+  rvEl('tvQ').textContent=tq.q;
+  rvEl('tvTimer').style.visibility='visible';
+  tq.options.forEach((o,i)=>{
+    const d=document.createElement('div');d.className='opt';d.textContent=o;opts.appendChild(d);
+  });
   Audio_.startMusic(musicSeed(m.cat,m.q));
   /* the dice throw is NOT mirrored here — the phone waits for the player's
      swipe, so the TV only throws when the 'throw' packet arrives (rvHandle) */
@@ -8439,6 +8579,13 @@ function rvReveal(m){
   clearInterval(RV.timerInt);
   G.r3d.setDanger(false);
   rvEl('tvTimer').style.visibility='hidden';
+  /* v17.17: the reveal packet carries the answering player + wedge/score state
+     (the 'move' packet now fires at WALK time, before the answer) — sync the
+     TV scoreboard so slices update the moment a correct answer lands */
+  if(m.playerIdx!=null){
+    const pl=(RV.players||[]).find(x=>x.id===m.playerIdx);
+    if(pl){if(m.wedges)pl.wedges=m.wedges;if(m.score!=null)pl.score=m.score;rvScore(RV.players);}
+  }
   const opts=rvEl('tvOpts').children;
   for(let i=0;i<opts.length;i++){
     if(i===m.q.answer)opts[i].classList.add('good');
