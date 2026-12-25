@@ -671,7 +671,7 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
 <script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
 <script>
 'use strict';
-const APP_VERSION='17.24'; /* keep in sync with build.gradle versionName + sw.js CACHE */
+const APP_VERSION='17.25'; /* keep in sync with build.gradle versionName + sw.js CACHE */
 /* v17.13: friendly device name for the lobby info chip, parsed from the user
    agent. Android Chrome's UA-reduction can hide the real model behind a
    single-letter placeholder — fillDevInfo() then upgrades the label from
@@ -3524,8 +3524,8 @@ function aiStatus(kind,detail){
   try{
     let msg='';
     if(kind==='connect')msg='🤖 Connecting to '+(detail||'the AI')+'…';
-    else if(kind==='research')msg='📚 Researching “'+esc(detail)+'” — building the subject map…';
-    else if(kind==='write')msg=detail?'✍ '+esc(detail):'✍ Writing questions…';
+    else if(kind==='research')msg='📚 Researching “'+detail+'” — building the subject map…';
+    else if(kind==='write')msg=detail?'✍ '+detail:'✍ Writing questions…';
     else if(kind==='retry')msg='⏳ '+(detail||'The AI is busy — retrying in a moment…');
     else if(kind==='failover')msg='🔄 '+(detail||'Switching to a backup AI model…');
     else if(kind==='offline')msg='📴 '+(detail||'AI unreachable — using offline questions…');
@@ -3539,7 +3539,7 @@ function aiStatus(kind,detail){
     }else{
       const wm=document.querySelector('#waitMsg');
       if(wm&&!wm.classList.contains('hidden'))
-        wm.innerHTML='<div class="spin" style="margin:20px auto 0"></div>'+msg;
+        wm.innerHTML='<div class="spin" style="margin:20px auto 0"></div>'+esc(msg);
     }
     castSend({type:'gen',on:true,msg:msg});
   }catch(e){}
