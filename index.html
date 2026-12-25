@@ -477,10 +477,12 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
     <!-- v17.14: centred category banner (replaces the old #turnCat chip) -->
     <div id="catBanner"></div>
 
+    <!-- v17.15 fix: the question sits at the TOP under the turn bar so it is
+         always readable; timer + answers stay bottom-pinned in .qcluster -->
+    <div class="qtext" id="qText">Get ready…</div>
+
     <!-- v17.14: question cluster pinned to the bottom so the board stays visible -->
     <div class="qcluster">
-      <div class="qtext" id="qText">Get ready…</div>
-
       <div class="timerbar hidden" id="timerBar">
         <div class="fill" id="ringFg"></div>
         <div class="num" id="ringNum">60</div>
@@ -675,7 +677,7 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
 <script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
 <script>
 'use strict';
-const APP_VERSION='17.14'; /* keep in sync with build.gradle versionName + sw.js CACHE */
+const APP_VERSION='17.15'; /* keep in sync with build.gradle versionName + sw.js CACHE */
 /* v17.13: friendly device name for the lobby info chip, parsed from the user
    agent. Android Chrome's UA-reduction can hide the real model behind a
    single-letter placeholder — fillDevInfo() then upgrades the label from
@@ -5220,18 +5222,21 @@ class Board3D{
     let lx=0,ly=0.6,lz=0;
     /* v17.14: ease the focus-zoom strength toward its target, then use it to
        pull the camera in on the focused pawn (bigger look-at share, shorter
-       radius, lower height). fz=0 reproduces the pre-v17.14 focus behaviour. */
-    this._fzoom+=((this._fzoomT||0)-this._fzoom)*Math.min(1,dt*2.2);
+       radius, lower height). fz=0 reproduces the pre-v17.14 focus behaviour.
+       v17.15 fix: faster ramp (dt*5) + stronger pull so the zoom is clearly
+       visible even for sub-second pawn hops; the camera lerp also tracks
+       quicker while zoomed so the move-in actually lands in time. */
+    this._fzoom+=((this._fzoomT||0)-this._fzoom)*Math.min(1,dt*5);
     if(this.focus!=null&&this.pawns.has(this.focus)){
       const p=this.pawns.get(this.focus).group.position;
-      const fz=this._fzoom,k=0.25+0.5*fz;
+      const fz=this._fzoom,k=0.25+0.62*fz;
       lx=p.x*k;ly=0.8;lz=p.z*k;
-      const rad=(17-7*fz)*af,hgt=(23.5-10*fz)*af;
+      const rad=(17-9*fz)*af,hgt=(23.5-13*fz)*af;
       cx=p.x*k+Math.cos(this.orbitA)*rad;cz=p.z*k+Math.sin(this.orbitA)*rad;cy=hgt;
     }
     if(this.shakeT>0){this.shakeT-=dt;
       cx+=rnd(-0.14,0.14);cy+=rnd(-0.1,0.1);cz+=rnd(-0.14,0.14);}
-    this.camera.position.lerp(new THREE.Vector3(cx,cy,cz),0.06);
+    this.camera.position.lerp(new THREE.Vector3(cx,cy,cz),this._fzoom>0.02?0.2:0.06);
     this.camera.lookAt(lx,ly,lz);
     /* v17.10: mirror pass for planar reflections (only while enabled) */
     if(this._reflRT)this._reflectPass();
@@ -7423,8 +7428,9 @@ function dt3BuildDie(){
     const n=DT3_FACE[val];
     const ax=n[0]?0:n[1]?1:2;                       /* face axis index */
     const ti=ax===0?[2,1]:ax===1?[0,2]:[0,1];       /* the two tangent axes */
+    const sg=n[ax]<0?-1:1;                          /* v17.15 fix: pips must sit on the side the face normal points to (4/5/6 have negative normals) — previously all pips landed on the +axis side, so 1/2/3 showed doubled patterns and 4/5/6 showed blank faces */
     DT3_PIPS[val].forEach(([u,v2])=>{
-      const p=[0,0,0];p[ax]=H*0.995;p[ti[0]]=u*0.36;p[ti[1]]=v2*0.36;
+      const p=[0,0,0];p[ax]=sg*H*0.995;p[ti[0]]=u*0.36;p[ti[1]]=v2*0.36;
       const m=new THREE.Mesh(pipGeo,pipMat);
       m.position.set(p[0],p[1],p[2]);
       const sc=[1,1,1];sc[ax]=0.45;m.scale.set(sc[0],sc[1],sc[2]);  /* inlaid-dot look */
@@ -8317,7 +8323,12 @@ function rvMove(m){
   const pl=(RV.players||[]).find(x=>x.id===m.playerIdx);
   if(pl){pl.pos=m.to;if(m.wedges)pl.wedges=m.wedges;if(m.score!=null)pl.score=m.score;rvScore(RV.players);}
   if(!G.r3d)return;
-  G.r3d.movePawn(m.playerIdx,m.to,()=>{});
+  /* v17.15 fix: the TV never zoomed after a roll — mirror the phone pattern:
+     zoom in on the travelling pawn, ease back out once it has landed */
+  if(G.r3d.focusZoomOn)G.r3d.focusZoomOn(m.playerIdx);
+  G.r3d.movePawn(m.playerIdx,m.to,()=>{
+    setTimeout(()=>{if(G.r3d&&G.r3d.focusZoomOff)G.r3d.focusZoomOff();},1400);
+  });
 }
 function rvPawns(m){
   if(!G.r3d)return;
