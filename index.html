@@ -671,7 +671,7 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
 <script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
 <script>
 'use strict';
-const APP_VERSION='17.21'; /* keep in sync with build.gradle versionName + sw.js CACHE */
+const APP_VERSION='17.22'; /* keep in sync with build.gradle versionName + sw.js CACHE */
 /* v17.13: friendly device name for the lobby info chip, parsed from the user
    agent. Android Chrome's UA-reduction can hide the real model behind a
    single-letter placeholder — fillDevInfo() then upgrades the label from
@@ -720,6 +720,8 @@ const rnd=(a,b)=>a+Math.random()*(b-a);
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* AI/translation output sometimes carries HTML entities (e.g. "R&amp;B") — decode the five standard ones back */
+const unesc=s=>String(s).replace(/&(amp|lt|gt|quot|#39);/g,c=>({'&amp;':'&','&lt;':'<','&gt;':'>','&quot;':'"','&#39;':"'"}[c]));
 const store={
   get(k,d){try{const v=localStorage.getItem('tc_'+k);return v==null?d:JSON.parse(v);}catch(e){return d;}},
   set(k,v){try{localStorage.setItem('tc_'+k,JSON.stringify(v));}catch(e){}}
@@ -3902,13 +3904,13 @@ function normalizeQuestions(arr){
   for(const q of arr){
     try{
       if(!q||typeof q.q!=='string'||!q.q.trim())continue;
-      const key=q.q.trim().toLowerCase();if(seen.has(key))continue;seen.add(key);
-      let opts=(Array.isArray(q.options)?q.options:[]).map(o=>String(o).trim().slice(0,80)).filter(Boolean);
+      const key=unesc(q.q).trim().toLowerCase();if(seen.has(key))continue;seen.add(key);
+      let opts=(Array.isArray(q.options)?q.options:[]).map(o=>unesc(String(o)).trim().slice(0,80)).filter(Boolean);
       if(opts.length<2)continue;
       let ans=Number.isInteger(q.answer)?q.answer:parseInt(q.answer,10);
       if(!Number.isInteger(ans)||ans<0||ans>=opts.length)ans=0;
       while(opts.length<4)opts.push('—');
-      out.push({q:q.q.trim().slice(0,200),options:opts.slice(0,4),answer:ans,fact:String(q.fact||'').slice(0,300)});
+      out.push({q:unesc(q.q).trim().slice(0,200),options:opts.slice(0,4),answer:ans,fact:unesc(String(q.fact||'')).slice(0,300)});
     }catch(e){}
   }
   return out;
@@ -4006,8 +4008,8 @@ async function genBatch(cat,n,settings){
    simply leaves English on screen, so play never waits on or breaks on it. */
 const TR_LANGS={sv:'Swedish'};
 function trLang(){const l=store.get('lang','en');return TR_LANGS[l]?l:'en';}
-function trCacheGet(lang,key){try{const m=JSON.parse(localStorage.getItem('tc_trq_'+lang)||'{}');return m[key]||null;}catch(e){return null;}}
-function trCacheSet(lang,key,val){try{const k='tc_trq_'+lang;const m=JSON.parse(localStorage.getItem(k)||'{}');m[key]=val;localStorage.setItem(k,JSON.stringify(m));}catch(e){}}
+function trCacheGet(lang,key){try{const m=JSON.parse(localStorage.getItem('tc_trq2_'+lang)||'{}');return m[key]||null;}catch(e){return null;}}
+function trCacheSet(lang,key,val){try{const k='tc_trq2_'+lang;const m=JSON.parse(localStorage.getItem(k)||'{}');m[key]=val;localStorage.setItem(k,JSON.stringify(m));}catch(e){}}
 /* same settings shape startGame() builds — translation must work with the
    built-in key even when the user never typed one. quiet:true keeps apiCall's
    retry/failover status off the UI while this runs in the background */
@@ -4039,8 +4041,8 @@ async function translateQuestion(q,lang){
   if(!j||typeof j.q!=='string'||!Array.isArray(j.options))throw new Error('bad translation payload');
   /* options must stay index-aligned with the English originals — fall back
      per-option so a sloppy answer can never desync the correct-index logic */
-  const opts=q.options.map((o,i)=>{const t=j.options[i];return (typeof t==='string'&&t.trim())?t.trim():o;});
-  const out={q:(j.q.trim()||q.q),options:opts};
+  const opts=q.options.map((o,i)=>{const t=j.options[i];return (typeof t==='string'&&t.trim())?unesc(t).trim():o;});
+  const out={q:(unesc(j.q).trim()||q.q),options:opts};
   trCacheSet(lang,q.q,out);
   return out;
 }
@@ -8919,7 +8921,7 @@ function rvHandle(m){
     case 'pawns':rvPawns(m);break;
     case 'gen':{const g=rvEl('tvGen');g.classList.toggle('hidden',!m.on);
       /* v17.1 — surface the host's live AI status on the big screen */
-      const gt=g.children[1];if(gt&&m.msg)gt.textContent=m.msg;break;}
+      const gt=g.children[1];if(gt&&m.msg)gt.textContent=unesc(m.msg);break;}
     case 'gfx':/* v17.10: host pushed new graphics flags (Shield keeps its own
                   localStorage, so the phone is the source of truth) */
       if(m.gfx&&G.r3d&&G.r3d.applyGfx)try{G.r3d.applyGfx(m.gfx);}catch(e){}break;
