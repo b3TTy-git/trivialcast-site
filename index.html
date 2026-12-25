@@ -671,7 +671,7 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
 <script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
 <script>
 'use strict';
-const APP_VERSION='17.25'; /* keep in sync with build.gradle versionName + sw.js CACHE */
+const APP_VERSION='17.26'; /* keep in sync with build.gradle versionName + sw.js CACHE */
 /* v17.13: friendly device name for the lobby info chip, parsed from the user
    agent. Android Chrome's UA-reduction can hide the real model behind a
    single-letter placeholder — fillDevInfo() then upgrades the label from
@@ -4229,7 +4229,7 @@ async function fillCategory(cat,need,settings,onProgress){
   let fresh=[];
   if(hasAI){
     let attempts=0;
-    aiStatus('write','Writing '+need+' fresh questions for “'+cat+'”…');
+    aiStatus('write','Writing up to '+need+' fresh questions for “'+cat+'”…');
     while(out.length<need&&attempts<4){
       attempts++;
       const remain=need-out.length;
@@ -4240,7 +4240,7 @@ async function fillCategory(cat,need,settings,onProgress){
           const key=q.q.toLowerCase();
           if(!out.some(o=>o.q.toLowerCase()===key))out.push(q);
         }
-        aiStatus('write','Writing questions for “'+cat+'” — '+out.length+'/'+need+' ready…');
+        aiStatus('write','Writing fresh questions for “'+cat+'” — '+out.length+'/'+need+' ready'+(out.length<need?' — '+(need-out.length)+' to go':'')+'…');
         if(onProgress)onProgress(out.length,need);
       }catch(e){
         if(attempts>=2){if(out.length)qcacheAdd(cat,out);throw e;}
@@ -7710,7 +7710,7 @@ async function refillCategory(cat){
   const seen=G.seenQ||(G.seenQ=new Set());
   if(st&&(st.key||st.provider==='ninfer')){
     try{await liveResearch(cat,st);}catch(e){}
-    aiStatus('write','Writing '+QC+' fresh questions for “'+cat+'”…');
+    aiStatus('write','Writing up to '+QC+' fresh questions for “'+cat+'”…');
     let out=[],attempts=0;
     while(out.length<QC&&attempts<3){
       attempts++;
@@ -7721,7 +7721,7 @@ async function refillCategory(cat){
           const k=q.q.toLowerCase();
           if(!seen.has(k)&&!out.some(o=>o.q.toLowerCase()===k))out.push(q);
         }
-        aiStatus('write','Writing fresh questions for “'+cat+'” — '+out.length+'/'+QC+' ready…');
+        aiStatus('write','Writing fresh questions for “'+cat+'” — '+out.length+'/'+QC+' ready'+(out.length<QC?' — '+(QC-out.length)+' to go':'')+'…');
       }catch(e){if(attempts>=2)break;await new Promise(r=>setTimeout(r,900));}
     }
     if(out.length){qcacheAdd(cat,out);}
