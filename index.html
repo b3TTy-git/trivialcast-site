@@ -682,7 +682,7 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
 <script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
 <script>
 'use strict';
-const APP_VERSION='17.18'; /* keep in sync with build.gradle versionName + sw.js CACHE */
+const APP_VERSION='17.19'; /* keep in sync with build.gradle versionName + sw.js CACHE */
 /* v17.13: friendly device name for the lobby info chip, parsed from the user
    agent. Android Chrome's UA-reduction can hide the real model behind a
    single-letter placeholder — fillDevInfo() then upgrades the label from
@@ -827,54 +827,92 @@ const Audio_=(()=>{
       musicBus.gain.setValueAtTime(0.0001,t0);
       musicBus.gain.linearRampToValueAtTime(1,t0+0.8); /* graceful fade-in */
       musicLevel=1;const gen=++musicGen;
-      /* FNV-1a hash + avalanche finalization, then per-lane re-mixing so each
-         musical parameter draws from an independent bit pattern */
+      /* v17.19 — TWO hashes: hc locks the category's musical IDENTITY (root,
+         tempo, scale, progression, groove, arp style) so every question in a
+         category sounds like the same tune family; hq feeds only ornaments
+         (hat velocity, pad detune, fill sparkle) so questions stay fresh
+         without diluting the category character. FNV-1a + avalanche mixing,
+         per-lane re-mixing keeps each parameter on an independent bit pattern. */
       const mix=x=>{x^=x>>>16;x=Math.imul(x,0x45d9f3b);x^=x>>>16;return x>>>0;};
-      let h=2166136261;const s=String(seedText||'');
-      for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}
-      h=mix(h);
-      const lane=k=>mix(h^Math.imul(k+1,0x9e3779b1));
+      const fnv=str=>{let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619);}return mix(h);};
+      const s=String(seedText||'');
+      const catName=s.split('¶')[0];
+      const hc=fnv(catName.toLowerCase().trim());
+      const hq=fnv(s);
+      const laneC=k=>mix(hc^Math.imul(k+1,0x9e3779b1)); /* category-locked */
+      const laneQ=k=>mix(hq^Math.imul(k+1,0x9e3779b1)); /* per-question ornament */
       /* v17.7 — per-category mood: the seed starts with the category name
          ("cat¶question"), so resolve its thematic group via majorOf; typed
          custom names hash deterministically into one of the 10 groups instead
          of falling through to a flat default. THE FINALS keeps its dark set. */
-      const catName=s.split('¶')[0];
       const FINAL=/final/i.test(catName);
       const mj=(!FINAL&&typeof majorOf==='function')?majorOf(catName):null;
-      const gIdx=FINAL?-1:(mj?mj.g:mix(h^0x51ab3d)%10); /* -1 = finals profile */
-      /* group index → {scale pool, pad wave, pluck wave, tempo range}: every
-         group gets a distinct character — bright major, warm lydian-ish,
-         stately minor, dorian world-music, pentatonic-blues playfulness, dark
-         tech phrygian, etc. Pads always run through the moving lowpass below,
-         so even the saw entries never read as a raw default tone. */
+      const gIdx=FINAL?-1:(mj?mj.g:mix(hc^0x51ab3d)%10); /* -1 = finals profile */
+      /* group index → full musical personality: scale pool, pad/pluck waves,
+         a SEPARATED tempo band, group-specific chord progressions, a drum mask
+         (kick/clap per 8th-note step) and an arp style. The groups no longer
+         share one groove family: stately lone-kick History vs four-on-the-floor
+         chiptune Games vs tresillo Geography vs stomping Sports vs swung
+         shuffle Music/Food are all instantly tellable apart. */
       const MOODS=[
-        {sc:[[0,2,3,7,8],[0,3,5,7,10]],pad:'triangle',pl:'sine',tLo:84,tHi:116},   /* 0 History — stately minor */
-        {sc:[[0,2,4,7,9],[0,2,4,6,7,9]],pad:'sine',pl:'triangle',tLo:88,tHi:124},  /* 1 Science — bright / lydian-ish */
-        {sc:[[0,2,3,5,7,9,10],[0,1,3,5,7,8,10]],pad:'triangle',pl:'square',tLo:86,tHi:120}, /* 2 Geography — dorian / phrygian */
-        {sc:[[0,2,4,7,9],[0,2,4,5,7,9]],pad:'sawtooth',pl:'square',tLo:92,tHi:128},/* 3 Movies & TV — bright major */
-        {sc:[[0,3,5,7,10],[0,2,3,7,8,10]],pad:'square',pl:'triangle',tLo:96,tHi:132},/* 4 Games & Geek — minor chiptune */
-        {sc:[[0,2,4,5,7,9,10],[0,2,4,7,9]],pad:'sawtooth',pl:'sine',tLo:96,tHi:132},/* 5 Sports — mixolydian drive */
-        {sc:[[0,2,4,6,7,9,10],[0,2,4,7,9,11]],pad:'triangle',pl:'sine',tLo:84,tHi:118}, /* 6 Music — warm lydian */
-        {sc:[[0,3,5,6,7,10],[0,3,5,7,10]],pad:'triangle',pl:'square',tLo:90,tHi:124},/* 7 Food — pentatonic-blues */
-        {sc:[[0,2,3,5,7,8,10],[0,2,3,7,8]],pad:'sine',pl:'triangle',tLo:86,tHi:120},/* 8 Animals — natural minor */
-        {sc:[[0,1,3,5,7,8,10],[0,2,3,7,8]],pad:'sawtooth',pl:'square',tLo:90,tHi:126}]; /* 9 Tech/Art — dark phrygian */
-      const mood=FINAL?{sc:[[0,2,3,7,8],[0,1,5,7,8]],pad:'sawtooth',pl:'triangle',tLo:116,tHi:152}:MOODS[gIdx];
-      const sc=mood.sc[lane(1)%mood.sc.length];
+        {sc:[[0,2,3,7,8],[0,3,5,7,10]],pad:'triangle',pl:'sine',tLo:74,tHi:82,  /* 0 History — stately minor */
+         progs:[[[[0,2,4],[5,7,9],[3,5,7],[4,6,8]],[[0,2,4,6],[5,7,9,11],[3,5,7,9],[4,6,8,10]]], /* i–VI–III–VII */
+                [[[0,2,4],[4,6,8],[5,7,9],[4,6,8]],[[0,2,4,6],[4,6,8,10],[5,7,9,11],[4,6,8,10]]]], /* i–III–VII–III */
+         drum:{k:[1,0,0,0,0,0,0,0],c:[0,0,0,0,1,0,0,0],busy:false},arp:'walk'},
+        {sc:[[0,2,4,7,9],[0,2,4,6,7,9]],pad:'sine',pl:'triangle',tLo:114,tHi:122, /* 1 Science — bright lydian-ish */
+         progs:[[[[0,2,4],[3,5,7],[4,6,8],[0,2,4]],[[0,2,4,6],[3,5,7,9],[4,6,8,10],[0,2,4,6]]], /* I–IV–V–I */
+                [[[0,2,4],[5,7,9],[3,5,7],[4,6,8]],[[0,2,4,6],[5,7,9,11],[3,5,7,9],[4,6,8,10]]]], /* I–V–vi–IV */
+         drum:{k:[1,0,0,0,1,0,0,0],c:[0,0,1,0,0,0,1,0],busy:false},arp:'run'},
+        {sc:[[0,2,3,5,7,9,10],[0,1,3,5,7,8,10]],pad:'triangle',pl:'square',tLo:82,tHi:90, /* 2 Geography — dorian world */
+         progs:[[[[0,2,4],[0,2,4],[3,5,7],[4,6,8]],[[0,2,4,6],[0,2,4,6],[3,5,7,9],[4,6,8,10]]], /* dorian i–i–IV loop */
+                [[[0,2,4],[5,7,9],[4,6,8],[0,2,4]],[[0,2,4,6],[5,7,9,11],[4,6,8,10],[0,2,4,6]]]], /* i–VII–VI–i */
+         drum:{k:[1,0,0,1,0,0,1,0],c:[0,0,0,0,0,0,0,0],busy:true},arp:'walk'},
+        {sc:[[0,2,4,7,9],[0,2,4,5,7,9]],pad:'sawtooth',pl:'square',tLo:106,tHi:114, /* 3 Movies & TV — cinematic major */
+         progs:[[[[0,2,4],[4,6,8],[5,7,9],[3,5,7]],[[0,2,4,6],[4,6,8,10],[5,7,9,11],[3,5,7,9]]], /* canon I–V–vi–IV */
+                [[[0,2,4],[3,5,7],[4,6,8],[5,7,9]],[[0,2,4,6],[3,5,7,9],[4,6,8,10],[5,7,9,11]]]], /* I–IV–V–VII swell */
+         drum:{k:[1,0,0,0,0,0,0,0],c:[0,0,0,0,0,0,0,0],busy:false},arp:'oct'},
+        {sc:[[0,3,5,7,10],[0,2,3,7,8,10]],pad:'square',pl:'triangle',tLo:138,tHi:146, /* 4 Games & Geek — chiptune */
+         progs:[[[[0,2,4],[5,7,9],[3,5,7],[4,6,8]],[[0,2,4,6],[5,7,9,11],[3,5,7,9],[4,6,8,10]]], /* i–VI–III–VII */
+                [[[0,2,4],[4,6,8],[3,5,7],[4,6,8]],[[0,2,4,6],[4,6,8,10],[3,5,7,9],[4,6,8,10]]]], /* i–III–VII–III */
+         drum:{k:[1,0,1,0,1,0,1,0],c:[0,0,1,0,0,0,1,0],busy:true},arp:'run'},
+        {sc:[[0,2,4,5,7,9,10],[0,2,4,7,9]],pad:'sawtooth',pl:'sine',tLo:130,tHi:138, /* 5 Sports — mixolydian stomp */
+         progs:[[[[0,2,4],[3,5,7],[0,2,4],[4,6,8]],[[0,2,4,6],[3,5,7,9],[0,2,4,6],[4,6,8,10]]], /* I–IV–I–V stomp */
+                [[[0,2,4],[5,7,9],[3,5,7],[4,6,8]],[[0,2,4,6],[5,7,9,11],[3,5,7,9],[4,6,8,10]]]], /* I–V–vi–IV */
+         drum:{k:[1,0,1,0,1,0,1,0],c:[0,0,0,0,1,0,0,0],busy:true},arp:'oct'},
+        {sc:[[0,2,4,6,7,9,10],[0,2,4,7,9,11]],pad:'triangle',pl:'sine',tLo:98,tHi:106, /* 6 Music — warm swung shuffle */
+         progs:[[[[0,2,4],[1,3,5],[4,6,8],[0,2,4]],[[0,2,4,6],[1,3,5,7],[4,6,8,10],[0,2,4,6]]], /* ii–V–I warm */
+                [[[0,2,4],[3,5,7],[4,6,8],[3,5,7]],[[0,2,4,6],[3,5,7,9],[4,6,8,10],[3,5,7,9]]]], /* I–iii–IV–iii */
+         drum:{k:[1,0,0,0,1,0,0,0],c:[0,0,1,0,0,0,1,0],busy:false},arp:'off'},
+        {sc:[[0,3,5,6,7,10],[0,3,5,7,10]],pad:'triangle',pl:'square',tLo:122,tHi:130, /* 7 Food — pentatonic-blues shuffle */
+         progs:[[[[0,2,4],[0,2,4],[3,5,7],[4,6,8]],[[0,2,4,6],[0,2,4,6],[3,5,7,9],[4,6,8,10]]], /* blues I–I–IV–V */
+                [[[0,2,4],[4,6,8],[0,2,4],[5,7,9]],[[0,2,4,6],[4,6,8,10],[0,2,4,6],[5,7,9,11]]]], /* I–IV–I–V */
+         drum:{k:[1,0,0,0,1,0,0,0],c:[0,0,1,0,0,0,1,0],busy:false},arp:'off'},
+        {sc:[[0,2,3,5,7,8,10],[0,2,3,7,8]],pad:'sine',pl:'triangle',tLo:90,tHi:98, /* 8 Animals — playful natural minor */
+         progs:[[[[0,2,4],[4,6,8],[5,7,9],[3,5,7]],[[0,2,4,6],[4,6,8,10],[5,7,9,11],[3,5,7,9]]], /* i–VII–VI–V Andalusian */
+                [[[0,2,4],[3,5,7],[4,6,8],[0,2,4]],[[0,2,4,6],[3,5,7,9],[4,6,8,10],[0,2,4,6]]]], /* i–III–VII–i */
+         drum:{k:[1,0,0,0,1,0,0,0],c:[0,0,1,0,0,0,1,0],busy:false},arp:'walk'},
+        {sc:[[0,1,3,5,7,8,10],[0,2,3,7,8]],pad:'sawtooth',pl:'square',tLo:146,tHi:154}]; /* 9 Tech/Art — dark phrygian */
+      MOODS[9].progs=[[[[0,2,4],[0,1,3],[4,6,8],[0,2,4]],[[0,2,4,6],[0,1,3,5],[4,6,8,10],[0,2,4,6]]], /* phrygian i–bII loop */
+        [[[0,2,4],[5,7,9],[0,2,4],[3,5,7]],[[0,2,4,6],[5,7,9,11],[0,2,4,6],[3,5,7,9]]]]; /* i–VII–i–III */
+      MOODS[9].drum={k:[1,0,0,0,1,0,0,1],c:[0,0,1,0,0,0,1,0],busy:true};MOODS[9].arp='run';
+      const mood=FINAL?{sc:[[0,2,3,7,8],[0,1,5,7,8]],pad:'sawtooth',pl:'triangle',tLo:116,tHi:152,
+         progs:[[[[0,2,4],[5,7,9],[3,5,7],[4,6,8]],[[0,2,4,6],[5,7,9,11],[3,5,7,9],[4,6,8,10]]],
+                [[[0,2,4],[1,3,5],[4,6,8],[0,2,4]],[[0,2,4,6],[1,3,5,7],[4,6,8,10],[0,2,4,6]]]],
+         drum:{k:[1,0,0,0,1,0,0,0],c:[0,0,1,0,0,0,1,0],busy:false},arp:'run'}:MOODS[gIdx];
+      /* v17.19: root/tempo/scale/progression all draw from laneC — the SAME
+         values for every question of a category; only ornaments vary per q */
+      const sc=mood.sc[laneC(1)%mood.sc.length];
       const roots=[110,123.47,130.81,146.83,164.81];
-      const root=roots[lane(2)%roots.length];
-      const tempo=mood.tLo+(lane(3)%Math.max(1,mood.tHi-mood.tLo)),beat=60/tempo;
-      /* seeded 4-bar progressions as CHORD VOICINGS: each bar is a set of
-         scale-degree indices (values ≥ sc.length wrap up an octave via the
-         fixed noteOf below) kept inside one octave window, so voicings stay
-         consistent bar-to-bar. Each progression also carries a 7th-chord
-         colour variant, chosen by the seed. */
-      const PROGS=[
-        [[[0,2,4],[5,7,9],[3,5,7],[4,6,8]],[[0,2,4,6],[5,7,9,11],[3,5,7,9],[4,6,8,10]]], /* I–vi–IV–V (±7ths) */
-        [[[0,2,4],[3,5,7],[5,7,9],[4,6,8]],[[0,2,4,6],[3,5,7,9],[5,7,9,11],[4,6,8]]],    /* I–IV–vi–V */
-        [[[0,2,4],[4,6,8],[5,7,9],[3,5,7]],[[0,2,4,6],[4,6,8,10],[5,7,9,11],[3,5,7,9]]],  /* I–V–vi–IV */
-        [[[0,2,4],[5,7,9],[0,2,4],[3,5,7]],[[0,2,4,6],[5,7,9,11],[0,2,4,6],[3,5,7,9]]]];  /* I–vi–I–IV */
-      const pi=lane(4)%PROGS.length;
-      const prog=PROGS[pi][(lane(7)&1)]; /* 7th-chord colour variant, seeded */
+      const root=roots[laneC(2)%roots.length];
+      const tempo=mood.tLo+(laneC(3)%Math.max(1,mood.tHi-mood.tLo)),beat=60/tempo;
+      /* group-specific 4-bar progressions as CHORD VOICINGS: each bar is a set
+         of scale-degree indices (values ≥ sc.length wrap up an octave via the
+         fixed noteOf below) kept inside one octave window. Each progression
+         also carries a 7th-chord colour variant, chosen by the category hash. */
+      const prog=mood.progs[laneC(4)%mood.progs.length][laneC(7)&1];
+      /* ornament knobs (per question): pad detune width + hat velocity jitter
+         + fill offset — these alone vary between questions of one category */
+      const padDet=10+(laneQ(13)%12),hatJit=(laneQ(11)%3)*0.004,fillOff=laneQ(15)%2;
       /* fixed octave math: deg wraps through the scale with correct octaves,
          negatives included (the old >=0&&<len test broke voicings per bar) */
       const L=sc.length;
@@ -888,12 +926,12 @@ const Audio_=(()=>{
       const track=(o,st)=>{musicNodes.push(o);musicNodeStops.push(st);};
       /* pad/keys: two detuned oscillators per chord tone through a lowpass with
          a slow filter envelope (400→1200→600 Hz over the bar), soft ADSR that
-         overlaps into the next bar; ±15-cent pairs panned ±0.3 (mono fallback).
+         overlaps into the next bar; ±padDet-cent pairs panned ±0.3 (mono fallback).
          voicing = absolute scale degrees; CHORD_OCT lifts them into the pad
          window above the bass root. */
       const padChord=(t,voicing,dur)=>{
         voicing.forEach(v=>{const f=noteOf(v+CHORD_OCT*L);
-          [-15,15].forEach((det,i)=>{
+          [-padDet,padDet].forEach((det,i)=>{
             const o=c.createOscillator(),g=c.createGain(),fl=c.createBiquadFilter();
             o.type=mood.pad;o.frequency.value=f;o.detune.value=det;
             fl.type='lowpass';
@@ -954,7 +992,7 @@ const Audio_=(()=>{
       /* seeded rhythm patterns: 3 sixteenth-note grids per section. Each cell
          is 0 (rest) or a note event: bits 0–2 pick the chord tone, bit 3 flags
          a passing tone above it. Re-seeded per arrangement loop via salt. */
-      const mkPatterns=salt=>{const r=lane(6),pats=[];
+      const mkPatterns=salt=>{const r=laneQ(6),pats=[];
         for(let k=0;k<3;k++){const seed=mix(r^Math.imul(k+1,0x85ebca6b)^Math.imul((salt|0)+1,0x27d4eb2f)),mask=[];
           for(let i=0;i<16;i++){const on=(seed>>>i)&1;
             mask.push(on?((1+((seed>>>(i+3))&6))|(((seed>>>(i+8))&1)<<3)):0);}
@@ -986,21 +1024,24 @@ const Audio_=(()=>{
           }
           if(groove&&(inBar===0||inBar===4))bassNote(next,rootDeg,beat*0.9);   /* bass per beat in full sections */
           if(FINAL&&(inBar%2===0))bassNote(next,rootDeg,beat*0.8);             /* finals: driving 8th bass */
-          if(groove&&inBar===0)kick(next);                                      /* kick on beats 1 & 3 */
-          if(groove&&inBar===4)kick(next);
-          if(groove&&secIdx===2&&inBar===5&&loopBar%4===3)kick(next);          /* busier-section "and of 3" */
-          if(groove&&(inBar===2||inBar===6))clap(next);                        /* clap on beats 2 & 4 */
-          /* hats: seeded velocity pattern; open hat at section ends */
+          if(groove&&mood.drum.k[inBar])kick(next);                             /* group drum mask */
+          if(groove&&mood.drum.c[inBar])clap(next);
+          if(groove&&mood.drum.busy&&secIdx===2&&inBar===5&&loopBar%4===3)kick(next); /* busier-section extra kick */
+          /* hats: seeded velocity pattern + per-question jitter; open hat at section ends */
           const hv=patterns[0][sixt];
-          if(hv)hat(next,0.018+(hv&7)*0.008,false);
+          if(hv)hat(next,0.018+(hv&7)*0.008+hatJit,false);
           if(secIdx===2&&loopBar===sec.bars-1&&inBar===7)hat(next,0.05,true);
-          /* arp/lead: seeded pattern in groove sections; chord tone + passing tone */
+          /* arp/lead: group arp style over the seeded pattern grid */
           if(groove){const pat=patterns[1+(step>>4)%2];const pv=pat[sixt];
-            if(pv){const pass=(pv&8)?(voicing[pv%voicing.length]+1):voicing[pv%voicing.length];
-              pluck(next,noteOf(pass+(CHORD_OCT+1)*L),0.05+(pv&7)*0.008);}}
+            if(pv){
+              if(mood.arp==='run')pluck(next,noteOf(voicing[sixt%voicing.length]+(CHORD_OCT+1)*L),0.05+(pv&7)*0.008);
+              else if(mood.arp==='oct'){if(sixt%4===2)pluck(next,noteOf(voicing[pv%voicing.length]+(CHORD_OCT+2)*L),0.045+(pv&7)*0.006);}
+              else if(mood.arp==='off'){if(sixt%2===1)pluck(next,noteOf(voicing[pv%voicing.length]+(CHORD_OCT+1)*L),0.04+(pv&7)*0.006);}
+              else{const pass=(pv&8)?(voicing[pv%voicing.length]+1):voicing[pv%voicing.length];
+                pluck(next,noteOf(pass+(CHORD_OCT+1)*L),0.05+(pv&7)*0.008);}}}
           /* section-boundary fill every 8 bars: open hat + delay-throw sparkle */
           if(bar%8===7){
-            if(inBar===6)hat(next,0.05,true);
+            if(inBar===6-fillOff)hat(next,0.05+hatJit,true);
             if(inBar===7)[7,9,11].forEach((dd,i)=>tone(noteOf(rootDeg+dd+(CHORD_OCT+1)*L),next+i*beat*0.16,0.12,'triangle',0.05,null,musicBus));}
           next+=beat/4;step++;   /* sixteenth-note grid */
           /* prune finished nodes so musicNodes stays bounded */
@@ -4996,7 +5037,7 @@ class Board3D{
     const bw=6.4,bh=bw*H/W;
     sp.scale.set(0.01,0.01*bh/bw,1);
     this.scene.add(sp);
-    this._catBill={sp,tex,mat,t:0,dur:3.6,w:bw,h:bh,baseY};
+    this._catBill={sp,tex,mat,t:0,dur:3.6,w:bw,h:bh,baseY,hold:false};
     /* fireworks in the category colour around the sign */
     for(let k=0;k<7;k++)
       this.fwQueue.push({t:0.12+k*rnd(0.3,0.5),
@@ -5008,6 +5049,11 @@ class Board3D{
     if(b.sp.parent)b.sp.parent.remove(b.sp);
     b.tex.dispose();b.mat.dispose();
   }
+  /* v17.19: hold the billboard through the whole question phase — it eases to
+     a camera-locked centre-screen position instead of expiring after 3.6s */
+  catBillHold(){const b=this._catBill;if(b)b.hold=true;}
+  catBillRelease(){const b=this._catBill;if(!b||!b.hold)return;b.hold=false;
+    b.t=Math.max(b.t,b.dur-0.7); /* jump straight into the shrink-fade phase */}
   shake(){this.shakeT=0.4;}
   _updateParticles(dt,t){
     const pos=this.pPos,col=this.pCol,P=this.parts;
@@ -5190,11 +5236,15 @@ class Board3D{
     /* hide the reflecting plate itself, render, restore */
     const hid=[];
     this.scene.traverse(o=>{if(o.isMesh&&o.material===this._plateTopMat){o.visible=false;hid.push(o);}});
+    /* v17.19: a camera-locked billboard must not appear in the reflection */
+    const bill=this._catBill&&this._catBill.hold?this._catBill.sp:null;
+    if(bill)bill.visible=false;
     const pt=this.renderer.getRenderTarget();
     this.renderer.setRenderTarget(this._reflRT);
     this.renderer.render(this.scene,rc);
     this.renderer.setRenderTarget(pt);
     hid.forEach(o=>{o.visible=true;});
+    if(bill)bill.visible=true;
   }
   /* --- fresnel rim light on the pieces (own-colour glow at grazing angles) --- */
   _rimMat(m){
@@ -5397,7 +5447,29 @@ class Board3D{
     if(this._catBill){
       const b=this._catBill;b.t+=dt;
       const T=b.t,D=b.dur;
-      if(T<0.38){
+      if(b.hold){
+        /* v17.19: camera-locked centre-screen hold through the question —
+           ease to a point 7.2u in front of the camera, constant screen size,
+           gentle bob; the pop-in easing still runs for the first 0.38s */
+        const cam=this.camera;
+        if(!this._billFwd)this._billFwd=new THREE.Vector3();
+        const fwd=this._billFwd;cam.getWorldDirection(fwd);
+        const dist=7.2;
+        const tx=cam.position.x+fwd.x*dist,ty=cam.position.y+fwd.y*dist+0.5,tz=cam.position.z+fwd.z*dist;
+        if(b.hx==null){b.hx=b.sp.position.x;b.hy=b.sp.position.y;b.hz=b.sp.position.z;}
+        const k=Math.min(1,dt*3.2);
+        b.hx+=(tx-b.hx)*k;b.hy+=(ty-b.hy)*k;b.hz+=(tz-b.hz)*k;
+        b.sp.position.set(b.hx,b.hy+Math.sin(b.t*2.1)*0.07,b.hz);
+        /* constant screen size: fit the sign inside the view at the lock distance */
+        const visH=2*dist*Math.tan(cam.fov*Math.PI/360),visW=visH*Math.max(cam.aspect,0.2);
+        const hw=Math.min(b.w,visW*0.82),hh=hw*b.h/b.w;
+        b.fw=hw;b.fh=hh;   /* remember for the post-release fade */
+        let e=1;
+        if(T<0.38){const q=T/0.38,s=1.70158;
+          e=1+(s+1)*Math.pow(q-1,3)+s*Math.pow(q-1,2);b.mat.opacity=clamp(q*2.2,0,1);}
+        else b.mat.opacity=1;
+        b.sp.scale.set(Math.max(0.01,hw*e),Math.max(0.01,hh*e),1);
+      }else if(T<0.38){
         const k=T/0.38,s=1.70158;   /* easeOutBack */
         const e=1+(s+1)*Math.pow(k-1,3)+s*Math.pow(k-1,2);
         b.sp.scale.set(Math.max(0.01,b.w*e),Math.max(0.01,b.h*e),1);
@@ -5407,8 +5479,9 @@ class Board3D{
         b.sp.position.y=b.baseY+Math.sin((T-0.38)*2.1)*0.13;
       }else{
         const k=clamp((D-T)/0.7,0,1);
+        const fw=b.fw||b.w,fh=b.fh||b.h;   /* v17.19: fade from the held size */
         b.mat.opacity=k;
-        b.sp.scale.set(b.w*(0.55+0.45*k),b.h*(0.55+0.45*k),1);
+        b.sp.scale.set(fw*(0.55+0.45*k),fh*(0.55+0.45*k),1);
         if(T>=D)this._killCatBill();
       }
     }
@@ -6859,6 +6932,7 @@ function guestHandle(d){
           if(G.b3d&&G.b3d.focusOn)G.b3d.focusOn(d.playerIdx);
           G.timerInt=setInterval(timerTick,150);
           Audio_.startMusic(musicSeed(d.cat,d.q));
+          if(G.b3d&&G.b3d.catBillHold)G.b3d.catBillHold();   /* v17.19: keep the sign up through the question */
         }else{
           /* stage 'throw': the dice is yours — clear the board UI and arm the
              swipe. The walk + question follow from the host's packets. */
@@ -6901,6 +6975,7 @@ function guestHandle(d){
       clearInterval(G.timerInt);timerHide();
       if(G.b3d&&G.b3d.setDanger)G.b3d.setDanger(false);
       G.phase='reveal';Audio_.stopMusic();
+      if(G.b3d&&G.b3d.catBillRelease)G.b3d.catBillRelease();   /* v17.19 */
       const q=(G.current&&G.current.q)||d.q;
       /* v17.10: the revealed ANSWER TEXT may be translated (facts stay English) */
       const qt=(G.current&&G.current.qTr)||q;
@@ -7583,6 +7658,7 @@ async function beginQuestionPhase(lockedMsg){
   sendTurnPacket();   /* stage 'question' — full packet with q + deadline */
   maybeTranslateCurrent();   /* v17.10: non-blocking — English stays until it lands */
   Audio_.startMusic(musicSeed(cat,q));
+  if(G.b3d&&G.b3d.catBillHold)G.b3d.catBillHold();   /* v17.19: keep the sign up through the question */
 }
 /* a category's questions are used up → build a fresh set of 30 behind a
    "Please wait, generating new questions" screen:
@@ -8251,6 +8327,7 @@ function pickAnswer(i){
   }
   const inFinals=G.phase==='finals';
   G.phase='reveal';clearInterval(G.timerInt);G.b3d.setDanger(false);timerHide();Audio_.stopMusic();   /* v17.14 */
+  if(G.b3d&&G.b3d.catBillRelease)G.b3d.catBillRelease();   /* v17.19 */
   const q=G.current.q,p=G.current.p;
   const correct=i===q.answer;
   lockAnswers();markAnswers(i,correct);
@@ -8305,6 +8382,7 @@ function timeUp(){
   if(G.phase!=='question'&&G.phase!=='finals')return;
   const inFinals=G.phase==='finals';
   G.phase='reveal';clearInterval(G.timerInt);G.b3d.setDanger(false);timerHide();Audio_.stopMusic();   /* v17.14 */
+  if(G.b3d&&G.b3d.catBillRelease)G.b3d.catBillRelease();   /* v17.19 */
   Audio_.gong();G.b3d.shake();
   {const vp=spacePos(G.current.p.pos);
    G.b3d.burst({x:vp.x,y:0.4,z:vp.z},{n:40,colors:[0x576574,0x8395a7,0xc8d6e5],speed:1.3,up:0.9,life:1.0,grav:1.4});}
@@ -8420,6 +8498,7 @@ function askFinalsQ(){
   sendTurnPacket();
   maybeTranslateCurrent();   /* v17.10: non-blocking — English stays until it lands */
   Audio_.startMusic(musicSeed('The Finals',q));
+  if(G.r3d&&G.r3d.catBillHold)G.r3d.catBillHold();   /* v17.19: keep the sign up through the question */
 }
 function nextFinals(){
   G.finals.idx++;
@@ -8714,6 +8793,7 @@ function rvTurn(m){
     const d=document.createElement('div');d.className='opt';d.textContent=o;opts.appendChild(d);
   });
   Audio_.startMusic(musicSeed(m.cat,m.q));
+  if(G.r3d&&G.r3d.catBillHold)G.r3d.catBillHold();   /* v17.19: keep the sign up through the question */
   /* the dice throw is NOT mirrored here — the phone waits for the player's
      swipe, so the TV only throws when the 'throw' packet arrives (rvHandle) */
   const dl=m.deadline;
@@ -8730,6 +8810,7 @@ function rvTurn(m){
 }
 function rvReveal(m){
   clearInterval(RV.timerInt);Audio_.stopMusic();
+  if(G.r3d&&G.r3d.catBillRelease)G.r3d.catBillRelease();   /* v17.19 */
   G.r3d.setDanger(false);
   rvEl('tvTimer').style.visibility='hidden';
   /* v17.17: the reveal packet carries the answering player + wedge/score state
