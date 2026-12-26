@@ -581,7 +581,7 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
     <div class="srow"><div><div class="sl">Soft shadows</div><div class="sh">Real-time filtered shadows cast by the key light.</div></div><button class="sw" id="gfxShadow" role="switch"></button></div>
     <div class="srow"><div><div class="sl">Planar reflections</div><div class="sh">Mirror-like sheen on the board plate (heaviest option).</div></div><button class="sw" id="gfxReflect" role="switch"></button></div>
     <div class="srow"><div><div class="sl">Fresnel rim light</div><div class="sh">Glowing edge highlight on pieces at grazing angles.</div></div><button class="sw" id="gfxRim" role="switch"></button></div>
-    <div class="srow"><div><div class="sl">Emissive bloom</div><div class="sh">Soft glow halos around lights, gems and particles.</div></div><button class="sw" id="gfxBloom" role="switch"></button></div>
+    <div class="srow"><div><div class="sl">Emissive bloom</div><div class="sh">Soft glow halos around the goal and game pieces.</div></div><button class="sw" id="gfxBloom" role="switch"></button></div>
     <div class="srow"><div><div class="sl">Seasonal effects</div><div class="sh">Ambient particles that follow the season — snow, petals, fireflies…</div></div><button class="sw" id="gfxSeason" role="switch"></button></div>
     <div class="help" style="margin-top:8px">Changes apply to the board immediately — and travel to the TV when you cast.</div>
   </div>
@@ -671,7 +671,7 @@ footer{color:#5a6285;font-size:11.5px;margin-top:22px;text-align:center;line-hei
 <script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
 <script>
 'use strict';
-const APP_VERSION='17.26'; /* keep in sync with build.gradle versionName + sw.js CACHE */
+const APP_VERSION='17.27'; /* keep in sync with build.gradle versionName + sw.js CACHE */
 /* v17.13: friendly device name for the lobby info chip, parsed from the user
    agent. Android Chrome's UA-reduction can hide the real model behind a
    single-letter placeholder — fillDevInfo() then upgrades the label from
@@ -4617,11 +4617,9 @@ function upgradePieceGLB(board,id,key,color){
     old.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose();}});
     pw.group.add(g);
     pw.mesh=g;
-    /* v17.10: swapped-in piece carries fresh materials — re-apply fresnel
-       rim + bloom glow so the graphics flags keep applying after the async
-       swap (both methods are idempotent per material / per pawn) */
-    if(board.gfx.rim)board._applyRim(true);
-    if(board.gfx.bloom)board._applyBloom(true);
+    /* v17.27: swapped-in piece carries fresh materials — re-apply ALL gfx
+       flags (normalMap, shadow, rim, bloom, AO) after the async swap */
+    if(board._applyGfxAll)try{board._applyGfxAll();}catch(e){}
   });
 }
 
@@ -4868,6 +4866,9 @@ class Board3D{
     const p=spacePos(0);grp.position.set(p.x,0.25,p.z);
     this.scene.add(grp);
     this.pawns.set(id,{group:grp,mesh,anim:null,color,bob:rnd(0,6.28),blob});
+    /* v17.27: pawns are added after the ctor's _applyGfxAll — re-apply so
+       late pieces get normalMap, shadow flags, rim, bloom and AO blob state */
+    try{this._applyGfxAll();}catch(e){}
     return grp;
   }
   clearPlayers(){
@@ -5235,7 +5236,7 @@ class Board3D{
     rc.projectionMatrix.copy(cam.projectionMatrix);
     /* hide the reflecting plate itself, render, restore */
     const hid=[];
-    this.scene.traverse(o=>{if(o.isMesh&&o.material===this._plateTopMat){o.visible=false;hid.push(o);}});
+    this.scene.traverse(o=>{if(o.isMesh&&(Array.isArray(o.material)?o.material.indexOf(this._plateTopMat)>=0:o.material===this._plateTopMat)){o.visible=false;hid.push(o);}});
     /* v17.19: a camera-locked billboard must not appear in the reflection */
     const bill=this._catBill&&this._catBill.hold?this._catBill.sp:null;
     if(bill)bill.visible=false;
@@ -6893,6 +6894,13 @@ function guestHandle(d){
       const bc=$('#btnCast');if(bc)bc.classList.add('hidden');
       const bh=$('#btnHome');if(bh)bh.onclick=()=>{Audio_.click();toast('🏠 The host phone runs the game — wait for their next move.');};
       const bn=$('#btnNext');if(bn)bn.onclick=()=>{Audio_.click();showNextGo();};
+      return;
+    }
+    case 'gfx':{
+      /* v17.27: live graphics toggles from the host (init also ships gfx,
+         but mid-game changes used to only reach the TV) */
+      G.hostGfx=d.gfx;
+      if(G.b3d&&G.b3d.applyGfx)try{G.b3d.applyGfx(d.gfx);}catch(e){}
       return;
     }
     case 'turn':{
